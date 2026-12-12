@@ -18,7 +18,38 @@ const STATUS_ID = 'voice'
 const POLL_MS = 700
 const REPLY_TIMEOUT_MS = 15 * 60 * 1000
 const DEFAULT_VOICE = 'omnivoice|clone:samantha_02'
-export const DEFAULT_ACKS = ['On it.', 'Okay, one sec.', 'Sure, let me look.', 'Got it, give me a moment.', 'Okay.', 'Let me check.', 'Right, on it.']
+export type AckKind = 'question' | 'request' | 'closing' | 'other'
+// Setting key and default phrases per kind of turn. `ackPhrases` (the original list) is "other".
+export const ACK_SETTINGS: Record<AckKind, { key: string; phrases: string[] }> = {
+  question: { key: 'ackQuestion', phrases: ['Good question, one sec.', 'Let me think.', 'Hmm, let me see.', 'One moment.'] },
+  request: { key: 'ackRequest', phrases: ['On it.', 'Sure, on it.', 'Okay, doing that now.', 'Got it, give me a moment.', 'Right, on it.'] },
+  closing: { key: 'ackClosing', phrases: ['Okay.', 'Sure.', 'Cool.', 'Alright.'] },
+  other: { key: 'ackPhrases', phrases: ['Mm-hm.', 'Right.', 'Okay, one sec.', 'Got it.'] }
+}
+export const DEFAULT_ACKS = ACK_SETTINGS.other.phrases
+const ACK_KINDS = Object.keys(ACK_SETTINGS) as AckKind[]
+
+const CLOSING =
+  /^(?:(?:oh|ah|um|uh|yeah|yes|no|right|well|so)[,.]?\s+)*(?:ok(?:ay)?|cool|great|nice|perfect|lovely|thanks|thank you|cheers|fine|alright|all right|sure|got it|sounds good|no worries|never ?mind|don'?t worry|that'?s (?:fine|good|great|ok(?:ay)?|cool|perfect|it)|fair enough|makes sense)\b/i
+const POLITE_REQUEST = /^(?:(?:oh|ah|um|uh|yeah|ok(?:ay)?|right|so|and|also)[,.]?\s+)*(?:can|could|would|will) you\b|\bplease\b|^(?:i(?:'d| would) like|i want|let'?s|go ahead)\b/i
+const IMPERATIVE =
+  /^(?:(?:oh|ah|um|uh|yeah|ok(?:ay)?|right|so|and|also|now)[,.]?\s+)*(?:check|make|add|fix|run|look|tell|send|build|change|show|open|try|remove|delete|do|put|set|switch|update|write|create|start|stop|find|read|give|use|move|rename|test|deploy|install|commit|push|explain|summari[sz]e|draft|ask)\b/i
+const QUESTION_START =
+  /^(?:(?:oh|ah|um|uh|yeah|ok(?:ay)?|right|so|and|but|also|wait)[,.]?\s+)*(?:what|why|how|when|where|who|which|whose|is|are|was|were|do|does|did|have|has|had|should|shall|might|may|am)\b/i
+
+// What kind of turn this was, for picking an acknowledgement that fits. Rules, not a model: a
+// wrong pick is only slightly jarring, and the transcriber's punctuation does most of the work.
+export function classifyTurn(text: string): AckKind {
+  const t = text.trim()
+  if (!t) return 'other'
+  const words = t.split(/\s+/).length
+  const question = /\?\s*$/.test(t)
+  // A request wins over a leading "okay": "Okay, so make the panel smaller" asks for something.
+  if (POLITE_REQUEST.test(t) || IMPERATIVE.test(t)) return 'request'
+  if (!question && words <= 12 && CLOSING.test(t)) return 'closing'
+  if (question || QUESTION_START.test(t)) return 'question'
+  return 'other'
+}
 let lastAck = ''
 
 // One phrase per line from the setting; never the same phrase twice in a row.
@@ -52,9 +83,9 @@ export default function activate(api: OrcaWorkerApi): void {
   void prepareAcksFromSettings()
   // Patience and turn taking apply live to an open session.
   orca.settings.onDidChange(({ key }) => {
-    if (key === 'voice' || key === 'ackPhrases' || key === 'acknowledge' || key === 'serverUrl') void prepareAcksFromSettings()
+    if (key === 'voice' || key.startsWith('ack') || key === 'acknowledge' || key === 'serverUrl') void prepareAcksFromSettings()
     if (session && (key === 'patience' || key === 'turnTaking')) void session.applyTurnSettings()
-    if (session && (key === 'acknowledge' || key === 'ackPhrases')) void session.loadAcks()
+    if (session && (key === 'acknowledge' || key.startsWith('ack'))) void session.loadAcks()
   })
   orca.panels.handle('voice.toggle', async () => toggle())
   orca.panels.handle('voice.state', async () => ({ on: session !== null, chat: session?.chat?.title ?? '' }))
@@ -71,12 +102,18 @@ export default function activate(api: OrcaWorkerApi): void {
   orca.panels.handle('voice.apply', async ({ voice }) => ({ live: session?.setVoice(voice) ?? false }))
 }
 
-async function prepareAcksFromSettings(): Promise<void> {
-  if (!(await setting('acknowledge', true))) return
-  const phrases = String(await setting('ackPhrases', DEFAULT_ACKS.join('\n')))
+async function ackList(kind: AckKind): Promise<string[]> {
+  const { key, phrases } = ACK_SETTINGS[kind]
+  return String(await setting(key, phrases.join('\n')))
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
+}
+
+async function prepareAcksFromSettings(): Promise<void> {
+  if (!(await setting('acknowledge', true))) return
+  const phrases: string[] = []
+  for (const kind of ACK_KINDS) phrases.push(...(await ackList(kind)))
   await acks.prepare(await setting('serverUrl', DEFAULT_SERVER), await setting('voice', DEFAULT_VOICE), phrases)
 }
 
@@ -453,7 +490,7 @@ class VoiceSession {
   // The server sends its own live partials since 2026-12-12; ours is only a fallback.
   private serverPartials = false
   private push = false
-  ackPhrases: string[] = []
+  ackPhrases: Record<AckKind, string[]> = { question: [], request: [], closing: [], other: [] }
   private talking = false
   private server = ''
   private voice = ''
@@ -617,14 +654,16 @@ class VoiceSession {
 
   // A short phrase so the wait for the agent doesn't read as "it didn't hear me". It is spoken as
   // the start of this turn's reply; the agent's answer follows on.
-  private ack(itemId: string): void {
-    if (this.acked.has(itemId) || !this.ackPhrases.length) return
+  private ack(itemId: string, text = ''): void {
+    if (this.acked.has(itemId)) return
+    const list = this.ackPhrases[classifyTurn(text)]
+    if (!list.length) return
     this.acked.add(itemId)
     if (this.acked.size > 50) this.acked.delete(this.acked.values().next().value as string)
     // Play a phrase recorded in advance, straight to the headset: the server holds a short first
     // sentence back until more text arrives, so sending it as reply text comes late.
-    const ready = this.ackPhrases.filter((p) => acks.has(this.voice, p))
-    const phrase = pickAck(ready.length ? ready : this.ackPhrases)
+    const ready = list.filter((p) => acks.has(this.voice, p))
+    const phrase = pickAck(ready.length ? ready : list)
     const pcm = acks.get(this.voice, phrase)
     if (pcm) {
       this.player?.write(pcm)
@@ -635,10 +674,9 @@ class VoiceSession {
 
   async loadAcks(): Promise<void> {
     const on = await setting('acknowledge', true)
-    const text = await setting('ackPhrases', DEFAULT_ACKS.join('\n'))
-    this.ackPhrases = on ? String(text).split('\n').map((l) => l.trim()).filter(Boolean) : []
+    for (const kind of ACK_KINDS) this.ackPhrases[kind] = on ? await ackList(kind) : []
     this.voice = await setting('voice', DEFAULT_VOICE)
-    void acks.prepare(this.server, this.voice, this.ackPhrases)
+    void acks.prepare(this.server, this.voice, Object.values(this.ackPhrases).flat())
   }
 
   async applyTurnSettings(): Promise<void> {
@@ -672,7 +710,7 @@ class VoiceSession {
 
   setVoice(voice: string): boolean {
     this.voice = voice
-    void acks.prepare(this.server, voice, this.ackPhrases)
+    void acks.prepare(this.server, voice, Object.values(this.ackPhrases).flat())
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false
     this.send({ type: 'session.update', session: { audio: { output: { voice } } } })
     return true
@@ -726,7 +764,8 @@ class VoiceSession {
       }
       case 'input_audio_buffer.committed':
         // The turn has ended; its transcript follows once the server has transcribed it.
-        if (ev.item_id) this.ack(String(ev.item_id))
+        // The transcript may not be here yet: classify what the live text had so far.
+        if (ev.item_id) this.ack(String(ev.item_id), this.partial.get(String(ev.item_id)) ?? '')
         break
       case 'conversation.item.input_audio_transcription.completed':
         this.partial.delete(String(ev.item_id))
@@ -780,7 +819,7 @@ class VoiceSession {
     if (!text) return
     // Acknowledge now unless we already did at the turn's end (committed comes ~1 s before the
     // transcript, while the server transcribes).
-    if (!this.acked.has(itemId)) this.ack(itemId)
+    if (!this.acked.has(itemId)) this.ack(itemId, text)
     const busy = this.reply !== null && !this.reply.cancelled
     this.reply?.stop()
     setStatus('sending', this.chat.title)

@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { shapeForSpeech, spokenPart } from './speech'
-import { dropLeadingWords, pickAck, transcriptionsUrl, voicesUrl, wav } from './worker'
+import { classifyTurn, dropLeadingWords, pickAck, transcriptionsUrl, voicesUrl, wav } from './worker'
 
 test('drops code, tables, URLs and long paths; keeps the prose', () => {
   const md = [
@@ -61,4 +61,22 @@ test('acknowledgements come from the list and never repeat back to back', () => 
   }
   assert.equal(pickAck(['  ', '']), '')
   assert.equal(pickAck(['Only one.']), 'Only one.')
+})
+
+test('turns are sorted into questions, requests, closing remarks and the rest', () => {
+  const cases: [string, string][] = [
+    ['Does this actually put in a question mark if I ask a question?', 'question'],
+    ['What features are we missing?', 'question'],
+    ['So how much room do we have', 'question'],
+    ['Can you check the disk space?', 'request'],
+    ['Could you tell the agent to swap in TranscribePsy2?', 'request'],
+    ['Delete the tensorfold container, please.', 'request'],
+    ['Okay, so make the panel smaller.', 'request'],
+    ["Oh yeah, that's fine. Don't worry about that.", 'closing'],
+    ['Thanks.', 'closing'],
+    ['Yeah, never mind for now.', 'closing'],
+    ['Control shift space is better.', 'other'],
+    ['I had another idea about the stock responses.', 'other']
+  ]
+  for (const [text, kind] of cases) assert.equal(classifyTurn(text), kind, text)
 })

@@ -111,12 +111,36 @@
         "default": true
       },
       {
-        "key": "ackPhrases",
-        "title": "Acknowledgement phrases",
-        "description": "One per line. One is picked at random, never the same twice in a row.",
+        "key": "ackQuestion",
+        "title": "Acknowledgements: questions",
+        "description": "One per line. Said after a question.",
         "type": "string",
         "multiline": true,
-        "default": "On it.\nOkay, one sec.\nSure, let me look.\nGot it, give me a moment.\nOkay.\nLet me check.\nRight, on it."
+        "default": "Good question, one sec.\nLet me think.\nHmm, let me see.\nOne moment."
+      },
+      {
+        "key": "ackRequest",
+        "title": "Acknowledgements: requests",
+        "description": "One per line. Said after you ask for something to be done.",
+        "type": "string",
+        "multiline": true,
+        "default": "On it.\nSure, on it.\nOkay, doing that now.\nGot it, give me a moment.\nRight, on it."
+      },
+      {
+        "key": "ackClosing",
+        "title": "Acknowledgements: closing remarks",
+        "description": "One per line. Said after things like \"that's fine\" or \"thanks\". Leave empty to say nothing.",
+        "type": "string",
+        "multiline": true,
+        "default": "Okay.\nSure.\nCool.\nAlright."
+      },
+      {
+        "key": "ackPhrases",
+        "title": "Acknowledgements: anything else",
+        "description": "One per line. Said after a plain statement. One is picked at random, never the same twice in a row.",
+        "type": "string",
+        "multiline": true,
+        "default": "Mm-hm.\nRight.\nOkay, one sec.\nGot it."
       }
     ],
     "panels": [
