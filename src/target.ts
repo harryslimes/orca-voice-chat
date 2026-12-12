@@ -294,10 +294,10 @@ export class ChatTarget {
   async forTurn(itemId: string, continues: string | null = null): Promise<Chat> {
     const prior = continues !== null ? this.sentTo.get(continues) : undefined
     const latched = this.latched
-    if (!prior && !latched && (this.deferred || this.unsettled())) {
-      this.deferred = true
-      await this.settled()
-    }
+    // Wait only while focus is still unsettled. `deferred` alone is not a reason to wait: focus
+    // usually settles while the person is still talking, and a waiter registered after that has
+    // nothing left to release it (the turn hung until the next focus change).
+    if (!prior && !latched && this.unsettled()) await this.settled()
     const chat = prior ?? latched ?? this.chat
     this.latched = null
     this.deferred = false

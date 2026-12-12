@@ -92,6 +92,18 @@ test('a turn started while focus is unsettled goes to the new chat, not the old 
   assert.deepEqual(h.announced, [], 'the turn already told them where it went')
 })
 
+test('a turn started while unsettled that ends after focus settled goes out at once, to the new chat', async () => {
+  const h = harness({ wsB: B })
+  const target = new ChatTarget(h.deps, A, 'wsA', 'follow', 'voice')
+  target.focusChanged(focus('wsB'))
+  target.latch() // spoke straight after clicking
+  await h.advance(FOCUS_DEBOUNCE_MS) // focus settles while they are still talking
+  let sent: Chat | null = null
+  void target.forTurn('item1').then((c) => (sent = c))
+  await flush()
+  assert.equal((sent as Chat | null)?.sessionId, 'b', 'not held waiting for a settle that already happened')
+})
+
 test('a held turn in a workspace with no chat goes to the old chat with the notice shown', async () => {
   const h = harness({ wsEmpty: null })
   const target = new ChatTarget(h.deps, A, 'wsA', 'follow', 'voice')
