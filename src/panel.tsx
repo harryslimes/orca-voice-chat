@@ -96,7 +96,7 @@ export default function Panel() {
           </Button>
         ) : null}
         <Text muted size="sm">
-          {read(push) ? 'Ctrl+Alt+V on/off · Ctrl+Alt+Space talk, then again to send' : 'Shortcut: Ctrl+Alt+V'}
+          {read(push) ? 'Ctrl+Shift+Space: talk, then again to send · Ctrl+Alt+V: voice off' : 'Ctrl+Shift+Space: voice on/off'}
         </Text>
       </Box>
       <Select
@@ -110,7 +110,7 @@ export default function Panel() {
         onChange={(v) => (set(patience, v), void settings.set('patience', v))}
       />
       <Switch
-        label="Push to talk (Ctrl+Alt+Space)"
+        label="Push to talk (Ctrl+Shift+Space)"
         checked={read(push)}
         onChange={(v) => (set(push, v), void settings.set('turnTaking', v ? 'push' : 'auto'))}
       />

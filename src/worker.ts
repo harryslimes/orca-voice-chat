@@ -86,8 +86,10 @@ function postState(): void {
 }
 
 // Push to talk: the first press starts a turn, the next sends it. Starts voice mode if it is off.
+// The main voice key: with automatic turns it switches voice mode on and off; with push to talk
+// it starts a turn, and the next press sends it.
 async function talk(): Promise<string> {
-  if ((await setting('turnTaking', 'auto')) !== 'push') return 'Push to talk is off (Settings → Voice chat → Turn taking)'
+  if ((await setting('turnTaking', 'auto')) !== 'push') return (await toggle()).message
   if (!session) {
     const r = await toggle()
     if (!r.on) return r.message
@@ -559,7 +561,7 @@ class VoiceSession {
       type: 'session.update',
       session: { audio: { input: { turn_detection: push ? null : { type: 'server_vad', patience } } } }
     })
-    setStatus('listening', this.chat?.title, push ? 'Push to talk: Ctrl+Alt+Space to talk, again to send' : '')
+    setStatus('listening', this.chat?.title, push ? 'Push to talk: Ctrl+Shift+Space to talk, again to send' : '')
   }
 
   talkPress(): string {
@@ -569,7 +571,7 @@ class VoiceSession {
       this.talking = true
       this.beginLive()
       postPanel('voice.hearing', { speaking: true })
-      setStatus('talking', this.chat?.title, 'Press Ctrl+Alt+Space again to send')
+      setStatus('talking', this.chat?.title, 'Press Ctrl+Shift+Space again to send')
       return 'Talking: press again to send'
     }
     this.talking = false

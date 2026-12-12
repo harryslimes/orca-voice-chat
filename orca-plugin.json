@@ -29,7 +29,7 @@
       },
       {
         "id": "voice-chat.talk",
-        "title": "Voice chat: talk / send (push to talk)"
+        "title": "Voice chat: voice key (on/off, or talk/send with push to talk)"
       }
     ],
     "keybindings": [
@@ -39,7 +39,7 @@
       },
       {
         "command": "voice-chat.talk",
-        "key": "Mod+Alt+Space"
+        "key": "Mod+Shift+Space"
       }
     ],
     "statusBarItems": [
@@ -95,7 +95,7 @@
       {
         "key": "turnTaking",
         "title": "Turn taking",
-        "description": "Automatic: the server decides when you've finished. Push to talk: Ctrl+Alt+Space starts a turn, press again to send.",
+        "description": "Automatic: the server decides when you've finished. Push to talk: Ctrl+Shift+Space starts a turn, press again to send.",
         "type": "string",
         "enum": [
           "auto",
