@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { findAnchor, newSpeech, SpokenLedger, type ReadEntry } from './reply'
+import { findAnchor, newSpeech, OPENING_HOLD_MS, OpeningGate, SpokenLedger, type ReadEntry } from './reply'
 
 const user = (text: string): ReadEntry => ({ kind: 'message', role: 'user', text })
 const bot = (text: string): ReadEntry => ({ kind: 'message', role: 'assistant', text })
@@ -54,4 +54,19 @@ test('a message still being written is spoken a finished sentence at a time, nev
 test('an earlier message is whole even while the agent is still working', () => {
   const ledger = new SpokenLedger()
   assert.deepEqual(newSpeech([user('q'), bot('On it'), bot('Look')], 0, 'c', ledger, new Set(), false), ['On it.'])
+})
+
+test('a short opening sentence waits to be said with the next one', () => {
+  const g = new OpeningGate()
+  assert.deepEqual(g.add(['Okay.'], 0, false), [], 'held: too short to go alone')
+  assert.deepEqual(g.add(['The Mac benchmarks are in, and they look good.'], 700, false), ['Okay. The Mac benchmarks are in, and they look good.'])
+  assert.deepEqual(g.add(['Next.'], 1400, false), ['Next.'], 'only the opening is held')
+})
+
+test('a held opening goes after the hold time, or when the reply is complete', () => {
+  const late = new OpeningGate()
+  assert.deepEqual(late.add(['On it.'], 0, false), [])
+  assert.deepEqual(late.add([], OPENING_HOLD_MS, false), ['On it.'])
+  const done = new OpeningGate()
+  assert.deepEqual(done.add(['Done.'], 0, true), ['Done.'])
 })

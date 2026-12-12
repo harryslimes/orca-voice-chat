@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
-import { findAnchor, newSpeech, SpokenLedger, type ReadEntry } from './reply'
+import { findAnchor, newSpeech, OpeningGate, SpokenLedger, type ReadEntry } from './reply'
 import type { BackendInfo, VoiceInfo } from './protocol'
 import { createAec3, createAudioBackend, type Aec3Canceller, type AudioBackend } from './audio'
 import { TurnDiagnostics } from './diagnostics'
@@ -360,6 +360,7 @@ class ReplyTracker {
   cancelled = false
   private touched = new Set<string>()
   private sawUser = false
+  private opening = new OpeningGate()
   private timer: ReturnType<typeof setTimeout> | null = null
   private ackTimer: ReturnType<typeof setTimeout> | null = null
   private readonly startedAt = Date.now()
@@ -419,10 +420,12 @@ class ReplyTracker {
     const at = findAnchor(entries, this.sentText, Date.now() - this.startedAt > 5000)
     if (at >= 0) {
       this.sawUser = true
-      for (const piece of newSpeech(entries, at, this.chat.sessionId, ledger, this.touched, state !== undefined && state !== 'working')) this.s.replyDelta(this.itemId, `${piece} `)
     }
     const finished = this.sawUser && state !== undefined && state !== 'working'
-    if (finished || Date.now() - this.startedAt > REPLY_TIMEOUT_MS) {
+    const timedOut = Date.now() - this.startedAt > REPLY_TIMEOUT_MS
+    const fresh = at >= 0 ? newSpeech(entries, at, this.chat.sessionId, ledger, this.touched, finished) : []
+    for (const piece of this.opening.add(fresh, Date.now(), finished || timedOut)) this.s.replyDelta(this.itemId, `${piece} `)
+    if (finished || timedOut) {
       this.s.replyDone(this.itemId)
       this.cancelled = true
       return

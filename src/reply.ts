@@ -96,3 +96,29 @@ export function newSpeech(
   }
   return out
 }
+
+// A reply's first words are held until there are enough of them to say together. The server
+// speaks a short sentence on its own when no more text follows within 150 ms (so an "On it."
+// isn't kept waiting), and the next sentence then has to be synthesised while it plays: on a slow
+// voice (OmniVoice on a Mac) that left "Okay." … a second and a half of silence … the rest.
+export const OPENING_WORDS = 8
+export const OPENING_HOLD_MS = 1500
+
+export class OpeningGate {
+  private held: string[] = []
+  private since: number | null = null
+  private open = false
+
+  // Pieces ready to send now. `final`: the reply is complete, so whatever is held goes.
+  add(pieces: string[], now: number, final: boolean): string[] {
+    if (this.open) return pieces
+    this.held.push(...pieces)
+    if (this.held.length > 0 && this.since === null) this.since = now
+    const words = this.held.join(' ').split(/\s+/).filter(Boolean).length
+    if (this.held.length === 0 || (words < OPENING_WORDS && !final && now - (this.since ?? now) < OPENING_HOLD_MS)) return []
+    this.open = true
+    const out = [this.held.join(' ')]
+    this.held = []
+    return out
+  }
+}
