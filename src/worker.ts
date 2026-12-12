@@ -60,6 +60,7 @@ export function pickAck(phrases: readonly string[] = DEFAULT_ACKS, random: () =>
   lastAck = choices[Math.floor(random() * choices.length)]
   return lastAck
 }
+const ACK_DEADLINE_MS = 1000
 const DEFAULT_SERVER = 'wss://gx10-224c.taild40423.ts.net:8770/v1/realtime'
 // Sent once, in front of the first thing said after voice mode starts, so the agent knows how its
 // replies are used. Visible in the chat; kept short.
@@ -388,6 +389,10 @@ class ReplyTracker {
     this.schedule(POLL_MS)
   }
 
+  hasSpoken(): boolean {
+    return this.spoken.size > 0
+  }
+
   stop(): void {
     this.cancelled = true
     if (this.timer) clearTimeout(this.timer)
@@ -664,11 +669,29 @@ class VoiceSession {
     // sentence back until more text arrives, so sending it as reply text comes late.
     const ready = list.filter((p) => acks.has(this.voice, p))
     const phrase = pickAck(ready.length ? ready : list)
+    if (!phrase) return
     const pcm = acks.get(this.voice, phrase)
-    if (pcm) {
-      this.player?.write(pcm)
-      setStatus('speaking', this.chat?.title)
-    } else if (phrase) this.replyDelta(itemId, `${phrase} `)
+    if (pcm) return this.playAck(pcm)
+    // Not recorded yet (a new voice or phrase): fetch just this one now (~0.2 s) and keep it.
+    // Sent as reply text instead, the server would hold it back until the answer arrived, so
+    // if it isn't here within a second, skip it.
+    const voice = this.voice
+    const started = Date.now()
+    void acks.prepare(this.server, voice, [phrase]).then(() => {
+      const late = Date.now() - started > ACK_DEADLINE_MS
+      const fresh = acks.get(voice, phrase)
+      if (fresh && !late && !this.stopped && !this.replyStarted()) this.playAck(fresh)
+    })
+  }
+
+  private playAck(pcm: Buffer): void {
+    this.player?.write(pcm)
+    setStatus('speaking', this.chat?.title)
+  }
+
+  // Whether the agent's reply has begun to be spoken (an acknowledgement after it is pointless).
+  private replyStarted(): boolean {
+    return this.reply !== null && this.reply.hasSpoken()
   }
 
 
