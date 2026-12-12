@@ -1,5 +1,5 @@
 // Pick the voice: first the TTS model (the server's backend), then a voice it offers.
-import { Box, Button, Select, Text, atom, h, plugin, read, set, settings, type PanelContext } from 'orca'
+import { Box, Button, RelativeTime, Select, Text, atom, h, plugin, read, set, settings, update, type PanelContext } from 'orca'
 import type { VoiceInfo } from './protocol'
 
 const voices = atom<VoiceInfo[]>([])
@@ -8,6 +8,10 @@ const backend = atom('')
 const error = atom('')
 const on = atom(false)
 const chat = atom('')
+type Heard = { itemId: string; text: string; final: boolean; at: number }
+// Newest first; kept across panel reloads for this Orca run.
+const heard = atom<Heard[]>('heard', [], { persist: 'plugin' })
+const speaking = atom(false)
 
 // Labels for the backends this server has; an unknown one shows its own name.
 const BACKEND_LABELS: Record<string, string> = {
@@ -39,6 +43,12 @@ export function setup(ctx: PanelContext): void {
   void load().catch((e: unknown) => set(error, e instanceof Error ? e.message : String(e)))
   void plugin.request('voice.state', {}).then((s) => (set(on, s.on), set(chat, s.chat)))
   ctx.subscriptions.push(plugin.on('voice.state', (s) => (set(on, s.on), set(chat, s.chat))))
+  ctx.subscriptions.push(plugin.on('voice.hearing', (h) => set(speaking, h.speaking)))
+  ctx.subscriptions.push(
+    plugin.on('voice.heard', (h) =>
+      update(heard, (list) => [h, ...list.filter((x) => x.itemId !== h.itemId)].slice(0, 20))
+    )
+  )
 }
 
 export default function Panel() {
@@ -84,6 +94,29 @@ export default function Panel() {
         onChange={(id) => void choose(id)}
       />
       {read(error) ? <Text tone="danger">{read(error)}</Text> : null}
+      <Box direction="column" gap="xs">
+        <Text weight="semibold">Heard</Text>
+        {read(speaking) ? (
+          <Text tone="accent" size="sm">
+            Hearing you…
+          </Text>
+        ) : null}
+        {read(heard).length === 0 ? (
+          <Text muted size="sm">
+            What the server transcribes shows here, newest first.
+          </Text>
+        ) : (
+          read(heard).map((x) => (
+            <Box direction="column" gap="none" padding="xs" border radius="sm" background={x.final ? 'none' : 'muted'}>
+              <Text>{x.text || '…'}</Text>
+              <Text muted size="xs">
+                <RelativeTime at={x.at} />
+                {x.final ? '' : ' · still listening'}
+              </Text>
+            </Box>
+          ))
+        )}
+      </Box>
       <Text muted size="sm">
         A change applies straight away, even mid-conversation.
       </Text>

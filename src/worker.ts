@@ -57,6 +57,10 @@ export function voicesUrl(realtime: string): string {
   return u.toString()
 }
 
+function postPanel(event: 'voice.heard' | 'voice.hearing', payload: any): void {
+  void Promise.resolve(orca.panels.post(event, payload)).catch(() => undefined)
+}
+
 function postState(): void {
   void Promise.resolve(
     orca.panels.post('voice.state', { on: session !== null, chat: session?.chat?.title ?? '' })
@@ -327,6 +331,7 @@ class VoiceSession {
   private alreadySent: string | null = null
   private stopped = false
   private noted = false
+  private partial = new Map<string, string>()
 
   async start(): Promise<void> {
     setStatus('connecting')
@@ -440,7 +445,23 @@ class VoiceSession {
     if (ev.type === 'input_audio_buffer.speech_started' || ev.type === 'conversation.item.input_audio_transcription.completed')
       orca.log(`${ev.type}${ev.transcript ? `: ${ev.transcript}` : ''}`)
     switch (ev.type) {
+      case 'input_audio_buffer.speech_started':
+        postPanel('voice.hearing', { speaking: true })
+        break
+      case 'input_audio_buffer.speech_stopped':
+        postPanel('voice.hearing', { speaking: false })
+        break
+      case 'conversation.item.input_audio_transcription.delta': {
+        // Live partials, if the server sends them: append to what we have for this turn.
+        const id = String(ev.item_id)
+        const so_far = (this.partial.get(id) ?? '') + String(ev.delta ?? '')
+        this.partial.set(id, so_far)
+        postPanel('voice.heard', { itemId: id, text: so_far, final: false, at: Date.now() })
+        break
+      }
       case 'conversation.item.input_audio_transcription.completed':
+        this.partial.delete(String(ev.item_id))
+        postPanel('voice.heard', { itemId: String(ev.item_id), text: String(ev.transcript ?? ''), final: true, at: Date.now() })
         void this.onUserTurn(String(ev.item_id), String(ev.transcript ?? ''))
         break
       case 'response.output_audio.delta':

@@ -10,5 +10,9 @@ declare module 'orca' {
   }
   interface PluginPanelEvents {
     'voice.state': { on: boolean; chat: string }
+    // One user turn as the server hears it: `final` false while it is still being spoken (live
+    // partials, when the server sends them), true once the turn is transcribed.
+    'voice.heard': { itemId: string; text: string; final: boolean; at: number }
+    'voice.hearing': { speaking: boolean }
   }
 }
