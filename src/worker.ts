@@ -280,8 +280,11 @@ class VoiceSession {
   private rec: ChildProcess | null = null
   private player: Player | null = null
   private reply: ReplyTracker | null = null
-  private cancelled = new Map<string, string>() // item -> text already sent for it
-  private sent = new Map<string, string>()
+  // The server's full transcript per turn, recorded the moment it arrives (before the slow send).
+  private heard = new Map<string, string>()
+  // Set when the server cancels a turn the user kept talking in: what of the next transcript the
+  // chat already has.
+  private alreadySent: string | null = null
   private stopped = false
 
   async start(): Promise<void> {
@@ -390,7 +393,8 @@ class VoiceSession {
         break
       case 'external.turn.cancelled': {
         const id = String(ev.item_id)
-        this.cancelled.set(id, this.sent.get(id) ?? '')
+        const prior = this.heard.get(id)
+        if (prior) this.alreadySent = prior
         if (this.reply?.itemId === id) this.reply.stop()
         break
       }
@@ -401,13 +405,16 @@ class VoiceSession {
   }
 
   private async onUserTurn(itemId: string, transcript: string): Promise<void> {
-    let text = transcript.trim()
-    if (!text || !this.chat) return
-    // The server re-sends the whole utterance after cancelling a turn the user kept talking in;
-    // if the first part already went to the chat, send only the rest.
-    for (const [id, already] of this.cancelled) {
-      if (already && text.toLowerCase().startsWith(already.toLowerCase())) text = text.slice(already.length).trim()
-      this.cancelled.delete(id)
+    const full = transcript.trim()
+    if (!full || !this.chat) return
+    this.heard.set(itemId, full)
+    // After cancelling a turn the user kept talking in, the server re-sends the whole utterance,
+    // re-transcribed (so words can differ). The chat already has the first part: send only the
+    // words past it.
+    let text = full
+    if (this.alreadySent !== null) {
+      text = dropLeadingWords(full, wordCount(this.alreadySent))
+      this.alreadySent = null
     }
     if (!text) return
     const busy = this.reply !== null && !this.reply.cancelled
@@ -430,11 +437,18 @@ class VoiceSession {
       this.replyDone(itemId)
       return
     }
-    this.sent.set(itemId, text)
     if (this.stopped) return
     setStatus('thinking', this.chat.title)
     const tracker = new ReplyTracker(this, itemId, text)
     this.reply = tracker
     tracker.start()
   }
+}
+
+function wordCount(text: string): number {
+  return text.split(/\s+/).filter(Boolean).length
+}
+
+export function dropLeadingWords(text: string, n: number): string {
+  return text.split(/\s+/).filter(Boolean).slice(n).join(' ').trim()
 }
