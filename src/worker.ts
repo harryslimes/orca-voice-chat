@@ -10,7 +10,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { shapeForSpeech, spokenPart } from './speech'
-import type { VoiceInfo } from './protocol'
+import type { BackendInfo, VoiceInfo } from './protocol'
 
 const RATE = 24000
 const STATUS_ID = 'voice'
@@ -34,16 +34,22 @@ export default function activate(api: OrcaWorkerApi): void {
   orca = api
   setStatus('off')
   orca.commands.register('voice-chat.toggle', async () => (await toggle()).message)
+  orca.commands.register('voice-chat.talk', async () => talk())
+  orca.panels.handle('voice.talk', async () => ({ message: await talk() }))
+  // Patience and turn taking apply live to an open session.
+  orca.settings.onDidChange(({ key }) => {
+    if (session && (key === 'patience' || key === 'turnTaking')) void session.applyTurnSettings()
+  })
   orca.panels.handle('voice.toggle', async () => toggle())
   orca.panels.handle('voice.state', async () => ({ on: session !== null, chat: session?.chat?.title ?? '' }))
   orca.panels.handle('voices.list', async () => {
     const current = await setting('voice', DEFAULT_VOICE)
     try {
       const res = await fetch(voicesUrl(await setting('serverUrl', DEFAULT_SERVER)), { signal: AbortSignal.timeout(8000) })
-      const body = (await res.json()) as { voices?: VoiceInfo[] }
-      return { voices: body.voices ?? [], current }
+      const body = (await res.json()) as { voices?: VoiceInfo[]; backends?: BackendInfo[] }
+      return { voices: body.voices ?? [], backends: body.backends ?? [], current }
     } catch (err) {
-      return { voices: [], current, error: `Can't load voices: ${err instanceof Error ? err.message : String(err)}` }
+      return { voices: [], backends: [], current, error: `Can't load voices: ${err instanceof Error ? err.message : String(err)}` }
     }
   })
   orca.panels.handle('voice.apply', async ({ voice }) => ({ live: session?.setVoice(voice) ?? false }))
@@ -65,6 +71,16 @@ function postState(): void {
   void Promise.resolve(
     orca.panels.post('voice.state', { on: session !== null, chat: session?.chat?.title ?? '' })
   ).catch(() => undefined)
+}
+
+// Push to talk: the first press starts a turn, the next sends it. Starts voice mode if it is off.
+async function talk(): Promise<string> {
+  if ((await setting('turnTaking', 'auto')) !== 'push') return 'Push to talk is off (Settings → Voice chat → Turn taking)'
+  if (!session) {
+    const r = await toggle()
+    if (!r.on) return r.message
+  }
+  return session ? session.talkPress() : 'Voice is off'
 }
 
 async function toggle(): Promise<{ on: boolean; message: string }> {
@@ -90,13 +106,14 @@ export function deactivate(): void {
   session?.stop('stopped')
 }
 
-type Status = 'off' | 'connecting' | 'listening' | 'sending' | 'thinking' | 'speaking' | 'error'
+type Status = 'off' | 'connecting' | 'listening' | 'talking' | 'sending' | 'thinking' | 'speaking' | 'error'
 
 function setStatus(status: Status, title = '', detail = ''): void {
   const label: Record<Status, string> = {
     off: 'Voice',
     connecting: 'Voice: connecting',
     listening: 'Voice: listening',
+    talking: 'Voice: talking (press again to send)',
     sending: 'Voice: sending',
     thinking: 'Voice: waiting for reply',
     speaking: 'Voice: speaking',
@@ -339,6 +356,10 @@ class VoiceSession {
   private liveDrop: ReturnType<typeof setTimeout> | null = null
   private liveSeq = 0
   private transcribeUrl = ''
+  // The server sends its own live partials since 2026-12-12; ours is only a fallback.
+  private serverPartials = false
+  private push = false
+  private talking = false
 
   async start(): Promise<void> {
     setStatus('connecting')
@@ -354,6 +375,9 @@ class VoiceSession {
     const url = new URL(server)
     url.searchParams.set('agent', 'external')
     if (voice) url.searchParams.set('voice', voice)
+    this.push = (await setting('turnTaking', 'auto')) === 'push'
+    url.searchParams.set('patience', await setting('patience', 'patient'))
+    if (this.push) url.searchParams.set('turn_detection', 'none')
     const ws = new WebSocket(url)
     this.ws = ws
     await new Promise<void>((resolve, reject) => {
@@ -375,6 +399,7 @@ class VoiceSession {
     this.transcribeUrl = transcriptionsUrl(server)
     rec.stdout?.on('data', (chunk: Buffer) => {
       this.live.add(chunk)
+      if (this.push && !this.talking) return
       if (ws.readyState === WebSocket.OPEN)
         ws.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: chunk.toString('base64') }))
     })
@@ -430,7 +455,7 @@ class VoiceSession {
 
   private async liveTick(): Promise<void> {
     const key = this.liveKey
-    if (!key || this.liveBusy || !this.transcribeUrl) return
+    if (!key || this.liveBusy || !this.transcribeUrl || this.serverPartials) return
     const pcm = this.live.turnAudio()
     if (pcm.length < RATE * 2 * 0.4) return
     this.liveBusy = true
@@ -451,6 +476,35 @@ class VoiceSession {
 
   private send(ev: Record<string, unknown>): void {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(ev))
+  }
+
+  async applyTurnSettings(): Promise<void> {
+    const push = (await setting('turnTaking', 'auto')) === 'push'
+    const patience = await setting('patience', 'patient')
+    this.push = push
+    this.talking = false
+    this.send({
+      type: 'session.update',
+      session: { audio: { input: { turn_detection: push ? null : { type: 'server_vad', patience } } } }
+    })
+    setStatus('listening', this.chat?.title, push ? 'Push to talk: Ctrl+Alt+Space to talk, again to send' : '')
+  }
+
+  talkPress(): string {
+    if (!this.talking) {
+      this.player?.flush() // talking over a reply stops it
+      this.send({ type: 'input_audio_buffer.clear' })
+      this.talking = true
+      this.beginLive()
+      postPanel('voice.hearing', { speaking: true })
+      setStatus('talking', this.chat?.title, 'Press Ctrl+Alt+Space again to send')
+      return 'Talking: press again to send'
+    }
+    this.talking = false
+    postPanel('voice.hearing', { speaking: false })
+    this.send({ type: 'input_audio_buffer.commit' })
+    setStatus('sending', this.chat?.title)
+    return 'Sent'
   }
 
   setVoice(voice: string): boolean {
@@ -497,10 +551,12 @@ class VoiceSession {
         break
       case 'conversation.item.input_audio_transcription.delta': {
         // Live partials, if the server sends them: append to what we have for this turn.
+        this.serverPartials = true
         const id = String(ev.item_id)
         const so_far = (this.partial.get(id) ?? '') + String(ev.delta ?? '')
         this.partial.set(id, so_far)
-        postPanel('voice.heard', { itemId: id, text: so_far, final: false, at: Date.now() })
+        if (!this.liveKey) this.beginLive()
+        postPanel('voice.heard', { itemId: this.liveKey ?? id, text: so_far, final: false, at: Date.now() })
         break
       }
       case 'conversation.item.input_audio_transcription.completed':
@@ -535,7 +591,7 @@ class VoiceSession {
         break
       }
       case 'error':
-        if (ev.error?.code !== 'turn_not_waiting') orca.log(`server error: ${JSON.stringify(ev.error ?? ev)}`)
+        if (ev.error?.code !== 'turn_not_waiting' && ev.error?.code !== 'input_audio_buffer_commit_empty') orca.log(`server error: ${JSON.stringify(ev.error ?? ev)}`)
         break
     }
   }

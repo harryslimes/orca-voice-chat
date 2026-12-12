@@ -26,12 +26,20 @@
       {
         "id": "voice-chat.toggle",
         "title": "Voice chat: start or stop"
+      },
+      {
+        "id": "voice-chat.talk",
+        "title": "Voice chat: talk / send (push to talk)"
       }
     ],
     "keybindings": [
       {
         "command": "voice-chat.toggle",
         "key": "Mod+Alt+V"
+      },
+      {
+        "command": "voice-chat.talk",
+        "key": "Mod+Alt+Space"
       }
     ],
     "statusBarItems": [
@@ -71,6 +79,29 @@
         "description": "Path to the orca CLI; empty to find it.",
         "type": "string",
         "default": ""
+      },
+      {
+        "key": "patience",
+        "title": "Patience",
+        "description": "How long the server waits before deciding you've finished. Patient suits agents: fewer cut-offs, a little more delay.",
+        "type": "string",
+        "enum": [
+          "snappy",
+          "normal",
+          "patient"
+        ],
+        "default": "patient"
+      },
+      {
+        "key": "turnTaking",
+        "title": "Turn taking",
+        "description": "Automatic: the server decides when you've finished. Push to talk: Ctrl+Alt+Space starts a turn, press again to send.",
+        "type": "string",
+        "enum": [
+          "auto",
+          "push"
+        ],
+        "default": "auto"
       }
     ],
     "panels": [

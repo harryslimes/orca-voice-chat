@@ -1,8 +1,10 @@
 // Pick the voice: first the TTS model (the server's backend), then a voice it offers.
 import { Box, Button, Select, Text, atom, h, plugin, read, set, settings, type PanelContext } from 'orca'
-import type { VoiceInfo } from './protocol'
+import type { BackendInfo, VoiceInfo } from './protocol'
 
 const voices = atom<VoiceInfo[]>([])
+const backendInfo = atom<BackendInfo[]>([])
+const push = atom(false)
 const current = atom('')
 const backend = atom('')
 const error = atom('')
@@ -29,6 +31,7 @@ const backendOf = (id: string): string => id.split('|')[0] ?? ''
 async function load(): Promise<void> {
   const r = await plugin.request('voices.list', {})
   set(voices, r.voices)
+  set(backendInfo, r.backends ?? [])
   set(current, r.current)
   set(backend, backendOf(r.current))
   set(error, r.error ?? '')
@@ -41,6 +44,10 @@ async function choose(id: string): Promise<void> {
 }
 
 export function setup(ctx: PanelContext): void {
+  void settings.get('turnTaking').then((v) => set(push, v === 'push'))
+  ctx.subscriptions.push(settings.onDidChange(({ key }) => {
+    if (key === 'turnTaking') void settings.get('turnTaking').then((v) => set(push, v === 'push'))
+  }))
   void load().catch((e: unknown) => set(error, e instanceof Error ? e.message : String(e)))
   void plugin.request('voice.state', {}).then((s) => (set(on, s.on), set(chat, s.chat)))
   ctx.subscriptions.push(plugin.on('voice.state', (s) => (set(on, s.on), set(chat, s.chat))))
@@ -59,7 +66,10 @@ export function setup(ctx: PanelContext): void {
 
 export default function Panel() {
   const all = read(voices)
-  const backends = [...new Set(all.map((v) => v.backend))]
+  const infos = read(backendInfo)
+  // The server's list of models (names, availability) when it has one; else derived from voices.
+  const backends = infos.length ? infos.filter((x) => x.available).map((x) => x.id) : [...new Set(all.map((v) => v.backend))]
+  const nameOf = (id: string) => infos.find((x) => x.id === id)?.name ?? BACKEND_LABELS[id] ?? id
   const b = read(backend)
   const inBackend = all.filter((v) => v.backend === b)
   const cur = read(current)
@@ -77,18 +87,24 @@ export default function Panel() {
         >
           {read(on) ? 'Stop' : 'Start in this workspace'}
         </Button>
+        {read(push) && read(on) ? (
+          <Button icon="activity" onPress={() => plugin.request('voice.talk', {})}>
+            {read(speaking) ? 'Send' : 'Talk'}
+          </Button>
+        ) : null}
         <Text muted size="sm">
-          Shortcut: Ctrl+Alt+V
+          {read(push) ? 'Ctrl+Alt+V on/off · Ctrl+Alt+Space talk, then again to send' : 'Shortcut: Ctrl+Alt+V'}
         </Text>
       </Box>
       <Select
         label="Voice model"
         value={b}
         placeholder="Loading…"
-        options={backends.map((x) => ({ value: x, label: BACKEND_LABELS[x] ?? x }))}
+        options={backends.map((x) => ({ value: x, label: nameOf(x) }))}
         onChange={(x) => {
           set(backend, x)
-          const first = all.find((v) => v.backend === x)
+          const preferred = infos.find((i) => i.id === x)?.default_voice
+          const first = all.find((v) => v.id === preferred) ?? all.find((v) => v.backend === x)
           if (first && backendOf(cur) !== x) void choose(first.id)
         }}
       />
@@ -102,7 +118,7 @@ export default function Panel() {
       {read(error) ? <Text tone="danger">{read(error)}</Text> : null}
       <Box direction="column" gap="xs">
         <Text weight="semibold">{read(speaking) ? 'Hearing you…' : 'Heard'}</Text>
-        <Box padding="sm" border radius="sm" background={read(heard)?.final === false ? 'muted' : 'none'} minHeight="4rem">
+        <Box padding="sm" border radius="sm" background={read(heard)?.final === false ? 'muted' : 'none'}>
           {read(heard) ? (
             <Text>{read(heard)!.text || '…'}</Text>
           ) : (
