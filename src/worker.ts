@@ -765,8 +765,8 @@ class VoiceSession {
         break
       case 'input_audio_buffer.speech_stopped':
         postPanel('voice.hearing', { speaking: false })
-        // The server drops some turns without a transcript (our own speech echoing back, noise).
-        // If no final text follows, our live line was never a turn: take it down.
+        // Fallback for servers that drop a turn silently instead of sending
+        // input_audio_transcription.failed: if no final text follows, take the live line down.
         if (this.liveDrop) clearTimeout(this.liveDrop)
         this.liveDrop = setTimeout(() => {
           const key = this.liveKey
@@ -785,11 +785,22 @@ class VoiceSession {
         postPanel('voice.heard', { itemId: this.liveKey ?? id, text: so_far, final: false, at: Date.now() })
         break
       }
-      case 'input_audio_buffer.committed':
-        // The turn has ended; its transcript follows once the server has transcribed it.
-        // The transcript may not be here yet: classify what the live text had so far.
-        if (ev.item_id) this.ack(String(ev.item_id), this.partial.get(String(ev.item_id)) ?? '')
+      // No acknowledgement on input_audio_buffer.committed: it now comes before transcription, for
+      // echoes and noise too, so acking there spoke "let me check" over turns the server then
+      // threw away. The transcript follows ~0.1 s later; the ack waits for it.
+      case 'conversation.item.input_audio_transcription.failed': {
+        // The server heard no usable speech (echo, filler, noise): take the live line down now
+        // rather than when the fallback timer fires.
+        orca.log(`turn dropped: ${ev.error?.code ?? 'unknown'}`)
+        const id = String(ev.item_id)
+        this.partial.delete(id)
+        if (this.liveDrop) clearTimeout(this.liveDrop)
+        this.liveDrop = null
+        const key = this.liveKey ?? id
+        this.endLive()
+        postPanel('voice.heard.dropped', { itemId: key })
         break
+      }
       case 'conversation.item.input_audio_transcription.completed':
         this.partial.delete(String(ev.item_id))
         // The final text replaces the live line for this turn.
@@ -840,9 +851,7 @@ class VoiceSession {
       this.alreadySent = null
     }
     if (!text) return
-    // Acknowledge now unless we already did at the turn's end (committed comes ~1 s before the
-    // transcript, while the server transcribes).
-    if (!this.acked.has(itemId)) this.ack(itemId, text)
+    this.ack(itemId, text)
     const busy = this.reply !== null && !this.reply.cancelled
     this.reply?.stop()
     setStatus('sending', this.chat.title)
