@@ -53,7 +53,7 @@ const focus = (id: string) => ({ workspaceId: id, displayName: `ws ${id}`, branc
 
 test('focus changes are debounced: flicking past a workspace neither retargets nor looks it up', async () => {
   const h = harness({ wsB: B, wsC: C })
-  const target = new ChatTarget(h.deps, A, 'wsA')
+  const target = new ChatTarget(h.deps, A, 'wsA', 'follow', 'voice')
   target.focusChanged(focus('wsB'))
   await h.advance(FOCUS_DEBOUNCE_MS - 100)
   target.focusChanged(focus('wsC'))
@@ -68,42 +68,93 @@ test('focus changes are debounced: flicking past a workspace neither retargets n
 
 test('a turn goes to the chat targeted when the user started speaking', async () => {
   const h = harness({ wsB: B })
-  const target = new ChatTarget(h.deps, A, 'wsA')
+  const target = new ChatTarget(h.deps, A, 'wsA', 'follow', 'voice')
   target.latch() // speech_started
   target.focusChanged(focus('wsB')) // clicked away mid-sentence
   await h.advance(FOCUS_DEBOUNCE_MS)
   assert.equal(target.chat.sessionId, 'b', 'the status follows focus at once')
-  assert.equal(target.forTurn('item1').sessionId, 'a', 'but the sentence goes where it began')
-  assert.equal(target.forTurn('item2').sessionId, 'b', 'the latch is for one turn only')
+  assert.equal((await target.forTurn('item1')).sessionId, 'a', 'but the sentence goes where it began')
+  assert.equal((await target.forTurn('item2')).sessionId, 'b', 'the latch is for one turn only')
+})
+
+test('a turn started while focus is unsettled goes to the new chat, not the old one', async () => {
+  const h = harness({ wsB: B })
+  const target = new ChatTarget(h.deps, A, 'wsA', 'follow', 'voice')
+  target.focusChanged(focus('wsB'))
+  await h.advance(FOCUS_DEBOUNCE_MS / 2)
+  target.latch() // speech_started, focus still settling
+  let sent: Chat | null = null
+  void target.forTurn('item1').then((c) => (sent = c))
+  await h.advance(FOCUS_DEBOUNCE_MS / 2 - 1)
+  assert.equal(sent, null, 'held until focus settles, not sent to the chat just left')
+  await h.advance(1)
+  assert.equal((sent as Chat | null)?.sessionId, 'b')
+  assert.deepEqual(h.announced, [], 'the turn already told them where it went')
+})
+
+test('a held turn in a workspace with no chat goes to the old chat with the notice shown', async () => {
+  const h = harness({ wsEmpty: null })
+  const target = new ChatTarget(h.deps, A, 'wsA', 'follow', 'voice')
+  target.focusChanged(focus('wsEmpty'))
+  target.latch()
+  const sent = target.forTurn('item1')
+  await h.advance(FOCUS_DEBOUNCE_MS)
+  assert.equal((await sent).sessionId, 'a')
+  assert.equal(target.notice, 'No chat in ws wsEmpty, still on Chat A')
+})
+
+test('switching A to B to A inside the window changes nothing and says nothing', async () => {
+  const h = harness({ wsB: B, wsA: A })
+  const target = new ChatTarget(h.deps, A, 'wsA', 'follow', 'voice')
+  target.focusChanged(focus('wsB'))
+  await h.advance(FOCUS_DEBOUNCE_MS / 4)
+  target.focusChanged(focus('wsA'))
+  target.latch() // back on the target: nothing to wait for
+  assert.equal((await target.forTurn('item1')).sessionId, 'a')
+  await h.advance(FOCUS_DEBOUNCE_MS * 2)
+  assert.equal(target.chat.sessionId, 'a')
+  assert.deepEqual(h.announced, [])
+  assert.deepEqual(h.lookups, [])
+})
+
+test('with announceSwitch off a switch is never announced', async () => {
+  const h = harness({ wsB: B })
+  const target = new ChatTarget(h.deps, A, 'wsA')
+  let changes = h.changes()
+  target.focusChanged(focus('wsB'))
+  await h.advance(FOCUS_DEBOUNCE_MS + ANNOUNCE_RETRY_MS * 4)
+  assert.equal(target.chat.sessionId, 'b')
+  assert.ok(h.changes() > changes, 'the status bar and panel still update')
+  assert.deepEqual(h.announced, [])
 })
 
 test('a dropped turn releases the latch', async () => {
   const h = harness({ wsB: B })
-  const target = new ChatTarget(h.deps, A, 'wsA')
+  const target = new ChatTarget(h.deps, A, 'wsA', 'follow', 'voice')
   target.latch()
   target.unlatch() // transcription.failed
   target.focusChanged(focus('wsB'))
   await h.advance(FOCUS_DEBOUNCE_MS)
   target.latch()
-  assert.equal(target.forTurn('item1').sessionId, 'b')
+  assert.equal((await target.forTurn('item1')).sessionId, 'b')
 })
 
 test('a continuation goes to the same chat as the turn it continues', async () => {
   const h = harness({ wsB: B })
-  const target = new ChatTarget(h.deps, A, 'wsA')
+  const target = new ChatTarget(h.deps, A, 'wsA', 'follow', 'voice')
   target.latch()
-  assert.equal(target.forTurn('first').sessionId, 'a')
+  assert.equal((await target.forTurn('first')).sessionId, 'a')
   target.focusChanged(focus('wsB'))
   await h.advance(FOCUS_DEBOUNCE_MS)
   target.latch() // the user kept talking; the server cancels "first" and re-sends it whole
-  assert.equal(target.forTurn('rest', 'first').sessionId, 'a')
+  assert.equal((await target.forTurn('rest', 'first')).sessionId, 'a')
   // An unknown continued turn (evicted, or never sent) falls back to the usual rule.
-  assert.equal(target.forTurn('other', 'never-seen').sessionId, 'b')
+  assert.equal((await target.forTurn('other', 'never-seen')).sessionId, 'b')
 })
 
 test('a focused workspace with no chat keeps the target and says so', async () => {
   const h = harness({ wsEmpty: null, wsA: A })
-  const target = new ChatTarget(h.deps, A, 'wsA')
+  const target = new ChatTarget(h.deps, A, 'wsA', 'follow', 'voice')
   target.focusChanged(focus('wsEmpty'))
   await h.advance(FOCUS_DEBOUNCE_MS)
   assert.equal(target.chat.sessionId, 'a')
@@ -131,7 +182,7 @@ test('pinning during a pending lookup keeps the pinned chat', async () => {
   let release: (c: Chat) => void = () => undefined
   const h = harness({})
   h.deps.locate = () => new Promise<Chat | null>((r) => (release = r))
-  const target = new ChatTarget(h.deps, A, 'wsA')
+  const target = new ChatTarget(h.deps, A, 'wsA', 'follow', 'voice')
   target.focusChanged(focus('wsB'))
   await h.advance(FOCUS_DEBOUNCE_MS)
   target.setMode('pinned')
@@ -143,7 +194,7 @@ test('pinning during a pending lookup keeps the pinned chat', async () => {
 test('the announcement waits for quiet and is dropped when back on the last chat', async () => {
   let idle = false
   const h = harness({ wsB: B, wsA: A }, { idle: () => idle })
-  const target = new ChatTarget(h.deps, A, 'wsA')
+  const target = new ChatTarget(h.deps, A, 'wsA', 'follow', 'voice')
   target.focusChanged(focus('wsB'))
   await h.advance(FOCUS_DEBOUNCE_MS)
   assert.deepEqual(h.announced, [], 'never over a reply')
@@ -165,11 +216,11 @@ test('the announcement waits for quiet and is dropped when back on the last chat
 test('no announcement when the user already spoke to the new target', async () => {
   let idle = false
   const h = harness({ wsB: B }, { idle: () => idle })
-  const target = new ChatTarget(h.deps, A, 'wsA')
+  const target = new ChatTarget(h.deps, A, 'wsA', 'follow', 'voice')
   target.focusChanged(focus('wsB'))
   await h.advance(FOCUS_DEBOUNCE_MS)
   target.latch()
-  target.forTurn('t1')
+  await target.forTurn('t1')
   idle = true
   await h.advance(ANNOUNCE_RETRY_MS * 2)
   assert.deepEqual(h.announced, [])

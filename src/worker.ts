@@ -14,7 +14,7 @@ import { shapeForSpeech, spokenPart } from './speech'
 import type { BackendInfo, VoiceInfo } from './protocol'
 import { createAec3, createAudioBackend, type Aec3Canceller, type AudioBackend } from './audio'
 import { TurnDiagnostics } from './diagnostics'
-import { ChatLocator, ChatTarget, withVoiceNote, type Chat, type TargetMode } from './target'
+import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
 
 const RATE = 24000
 const STATUS_ID = 'voice'
@@ -100,6 +100,7 @@ export default function activate(api: OrcaWorkerApi): void {
     if (session && (key === 'patience' || key === 'turnTaking')) void session.applyTurnSettings()
     if (session && (key === 'acknowledge' || key.startsWith('ack'))) void session.loadAcks()
     if (session && key === 'targetMode') void targetMode().then((m) => session?.setMode(m))
+    if (session && key === 'announceSwitch') void announceSwitch().then((v) => session?.setAnnounceSwitch(v))
   })
   orca.panels.handle('voice.toggle', async () => toggle())
   orca.panels.handle('voice.state', async () => voiceState())
@@ -216,6 +217,10 @@ function voiceState(): { on: boolean; chat: string; aec: boolean; mode: TargetMo
     mode: session?.target?.mode ?? 'follow',
     notice: session?.target?.notice ?? ''
   }
+}
+
+async function announceSwitch(): Promise<AnnounceSwitch> {
+  return (await setting('announceSwitch', 'off')) === 'voice' ? 'voice' : 'off'
 }
 
 async function targetMode(): Promise<TargetMode> {
@@ -520,7 +525,8 @@ class VoiceSession {
       },
       chat,
       ctx.workspaceId,
-      await targetMode()
+      await targetMode(),
+      await announceSwitch()
     )
     const server = await setting('serverUrl', DEFAULT_SERVER)
     if (!server) throw new Error('Set the voice server URL in Settings → Plugins → Voice chat')
@@ -581,6 +587,10 @@ class VoiceSession {
 
   setMode(mode: TargetMode): void {
     this.target?.setMode(mode)
+  }
+
+  setAnnounceSwitch(v: AnnounceSwitch): void {
+    if (this.target) this.target.announceSwitch = v
   }
 
   // Quiet enough to say "Now talking to …" without talking over anything.
@@ -992,7 +1002,8 @@ class VoiceSession {
       continues = this.continues
       this.continues = null
     }
-    const chat = this.target.forTurn(itemId, continues)
+    const chat = await this.target.forTurn(itemId, continues)
+    if (this.stopped) return
     if (!text) return
     this.ack(itemId, text)
     // Steering (--now) only makes sense in the chat whose turn is running; another chat's agent

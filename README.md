@@ -6,10 +6,12 @@ writes the answers; a voice server does the listening and speaking.
 - **Ctrl+Shift+Space** switches voice mode on and off (with push to talk: talk, then press again to send).
   Ctrl+Alt+V also switches it on and off.
 - Voice mode talks to the most recently active chat in the focused workspace; the status bar shows which.
-  It follows focus: about 1.5 s after you settle on another workspace, the target moves to that
-  workspace's newest chat, and "Now talking to …" is said once things are quiet (never over a reply).
-  A sentence goes to the chat you were on when you started saying it, even if you click away mid-way;
-  a reply already coming from the old chat still plays. A workspace with no chat leaves the target
+  It follows focus: the moment you leave a workspace its chat stops being the target, and about 0.4 s
+  after you settle on another, the target moves to that workspace's newest chat. A sentence you start
+  while focus is still settling waits for it and goes to the settled chat. A sentence goes to the chat
+  you were on when you started saying it, even if you click away mid-way; a reply already coming from
+  the old chat still plays. With *Announce switch* set to `voice`, "Now talking to …" is said once things
+  are quiet (never over a reply); by default it is silent and only the status bar and panel change. A workspace with no chat leaves the target
   where it was ("No chat in …, still on …").
 - **Pin** (the panel's switch, the *Voice chat: pin or unpin* command, or the *Target* setting) keeps
   voice on one chat wherever you go; the status bar shows `pinned`.
@@ -40,7 +42,7 @@ talk is `?turn_detection=none` plus `input_audio_buffer.commit`.
 
 ## Settings
 
-Voice server URL, target (follow focus or pinned), voice, audio device (part of the mic's PipeWire name, e.g. a headset), output device (part
+Voice server URL, target (follow focus or pinned), announce switch (off or spoken), voice, audio device (part of the mic's PipeWire name, e.g. a headset), output device (part
 of the speaker's name, e.g. `hdmi`, when it isn't the mic's device), echo cancellation, patience, turn taking,
 acknowledgements (on/off and four phrase lists), and the path to the `orca` CLI.
 

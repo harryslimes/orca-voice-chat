@@ -133,6 +133,17 @@
         "default": "follow"
       },
       {
+        "key": "announceSwitch",
+        "title": "Announce switch",
+        "description": "Off: following focus to another chat is silent (the status bar and panel still change). Voice: say \"Now talking to …\" once things are quiet.",
+        "type": "string",
+        "enum": [
+          "off",
+          "voice"
+        ],
+        "default": "off"
+      },
+      {
         "key": "acknowledge",
         "title": "Acknowledge",
         "description": "Say a short phrase straight after you finish, while the agent works on its reply.",

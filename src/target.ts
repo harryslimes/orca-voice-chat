@@ -6,6 +6,8 @@
 export type Chat = { sessionId: string; title: string; envArgs: string[]; agent: string }
 export type FocusContext = { workspaceId?: string; displayName: string } | null
 export type TargetMode = 'follow' | 'pinned'
+// Whether a switch is spoken. The status bar and panel update either way.
+export type AnnounceSwitch = 'off' | 'voice'
 
 export type ListedAgent = {
   orcaSessionId?: string
@@ -91,7 +93,7 @@ export class ChatLocator {
   }
 }
 
-export const FOCUS_DEBOUNCE_MS = 1500
+export const FOCUS_DEBOUNCE_MS = 400
 // How often a waiting "Now talking to …" checks whether the line has gone quiet.
 export const ANNOUNCE_RETRY_MS = 500
 
@@ -120,6 +122,11 @@ export class ChatTarget {
   private seq = 0
   private disposed = false
   private latched: Chat | null = null
+  // A turn began while focus was unsettled: it has no chat yet and takes the settled one.
+  private deferred = false
+  // Lookups running for a focus change; the target is not known until they finish.
+  private lookups = 0
+  private waiters: (() => void)[] = []
   // The chat the person last knew they were talking to: a turn's, or the last announcement's.
   // Switching back to it needs no announcement.
   private lastKnown: string
@@ -129,7 +136,8 @@ export class ChatTarget {
     private readonly deps: TargetDeps,
     start: Chat,
     workspaceId: string,
-    mode: TargetMode = 'follow'
+    mode: TargetMode = 'follow',
+    public announceSwitch: AnnounceSwitch = 'off'
   ) {
     this.chat = start
     this.workspaceId = workspaceId
@@ -143,6 +151,7 @@ export class ChatTarget {
     if (this.timer) this.deps.clearTimer(this.timer)
     if (this.announceTimer) this.deps.clearTimer(this.announceTimer)
     this.timer = this.announceTimer = null
+    this.releaseWaiters()
   }
 
   // Focus moved (or its terminals changed). Debounced: flicking through workspaces on the way to
@@ -163,7 +172,38 @@ export class ChatTarget {
     }, FOCUS_DEBOUNCE_MS)
   }
 
+  // In follow mode the old chat stops being the target the moment focus leaves its workspace, but
+  // the new one is only known once the person stops flicking and the lookup returns. Between the
+  // two a new turn has no destination, so it waits (about FOCUS_DEBOUNCE_MS) instead of landing
+  // in a chat the person has already left.
+  private unsettled(): boolean {
+    if (this.disposed || this.mode === 'pinned') return false
+    if (this.lookups > 0) return true
+    return this.timer !== null && this.focused !== null && this.focused.workspaceId !== this.workspaceId
+  }
+
+  private releaseWaiters(): void {
+    if (this.unsettled()) return
+    const waiting = this.waiters
+    this.waiters = []
+    for (const w of waiting) w()
+  }
+
+  private settled(): Promise<void> {
+    return new Promise((resolve) => this.waiters.push(resolve))
+  }
+
   private async settle(ctx: { workspaceId: string; displayName: string }): Promise<void> {
+    this.lookups++
+    try {
+      await this.settleInner(ctx)
+    } finally {
+      this.lookups--
+      this.releaseWaiters()
+    }
+  }
+
+  private async settleInner(ctx: { workspaceId: string; displayName: string }): Promise<void> {
     const seq = ++this.seq
     if (ctx.workspaceId === this.workspaceId) {
       // Back where the target already is: a re-lookup could hop to a sibling chat that merely
@@ -200,11 +240,15 @@ export class ChatTarget {
     if (this.announceTimer) this.deps.clearTimer(this.announceTimer)
     this.announceTimer = null
     if (!this.pendingAnnounce || this.disposed) return
+    if (this.announceSwitch === 'off') {
+      this.pendingAnnounce = false
+      return
+    }
     if (this.chat.sessionId === this.lastKnown) {
       this.pendingAnnounce = false
       return
     }
-    if (this.latched || !this.deps.idle()) {
+    if (this.latched || this.deferred || !this.deps.idle()) {
       this.announceTimer = this.deps.setTimer(() => this.maybeAnnounce(), ANNOUNCE_RETRY_MS)
       return
     }
@@ -222,6 +266,7 @@ export class ChatTarget {
       if (this.timer) this.deps.clearTimer(this.timer)
       this.timer = null
       this.deps.changed()
+      this.releaseWaiters()
       return
     }
     this.deps.changed()
@@ -232,19 +277,30 @@ export class ChatTarget {
   // The user started speaking (or pressed talk): this turn goes to the chat targeted now, even if
   // focus moves before they finish the sentence.
   latch(): void {
-    if (!this.latched) this.latched = this.chat
+    if (this.latched || this.deferred) return
+    if (this.unsettled()) this.deferred = true
+    else this.latched = this.chat
   }
 
   // The turn was thrown away (echo, noise): the next one latches afresh.
   unlatch(): void {
     this.latched = null
+    this.deferred = false
   }
 
   // Where a finished turn goes. `continues` is the turn the server cancelled because the user
   // kept talking: its rest belongs in the same chat as its start, wherever focus is now.
-  forTurn(itemId: string, continues: string | null = null): Chat {
-    const chat = (continues !== null ? this.sentTo.get(continues) : undefined) ?? this.latched ?? this.chat
+  // A turn that began (or finished) while focus is unsettled waits for it.
+  async forTurn(itemId: string, continues: string | null = null): Promise<Chat> {
+    const prior = continues !== null ? this.sentTo.get(continues) : undefined
+    const latched = this.latched
+    if (!prior && !latched && (this.deferred || this.unsettled())) {
+      this.deferred = true
+      await this.settled()
+    }
+    const chat = prior ?? latched ?? this.chat
     this.latched = null
+    this.deferred = false
     this.sentTo.set(itemId, chat)
     if (this.sentTo.size > 50) this.sentTo.delete(this.sentTo.keys().next().value as string)
     this.lastKnown = chat.sessionId
