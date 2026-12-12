@@ -56,7 +56,7 @@
         "title": "Voice",
         "description": "A voice id from the server's /v1/audio/voices; empty for its default.",
         "type": "string",
-        "default": ""
+        "default": "omnivoice|clone:samantha_02"
       },
       {
         "key": "deviceMatch",

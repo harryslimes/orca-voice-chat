@@ -166,7 +166,7 @@ class Player {
   constructor(private readonly target: string | null) {}
   write(pcm: Buffer): void {
     if (!this.proc || this.proc.exitCode !== null) {
-      const args = ['--playback', '--rate', String(RATE), '--channels', '1', '--format', 's16', '--latency', '60ms']
+      const args = ['--playback', '--raw', '--rate', String(RATE), '--channels', '1', '--format', 's16', '--latency', '60ms']
       if (this.target) args.push('--target', this.target)
       this.proc = spawn('pw-cat', [...args, '-'], { stdio: ['pipe', 'ignore', 'ignore'] })
       this.proc.stdin?.on('error', () => undefined)
@@ -312,7 +312,7 @@ class VoiceSession {
       if (!this.stopped) this.stop('error', 'The voice server closed the connection')
     })
 
-    const args = ['--record', '--rate', String(RATE), '--channels', '1', '--format', 's16', '--latency', '20ms']
+    const args = ['--record', '--raw', '--rate', String(RATE), '--channels', '1', '--format', 's16', '--latency', '20ms']
     if (source) args.push('--target', source)
     const rec = spawn('pw-cat', [...args, '-'], { stdio: ['ignore', 'pipe', 'ignore'] })
     this.rec = rec
@@ -330,6 +330,7 @@ class VoiceSession {
   stop(why: 'stopped' | 'error', detail = ''): void {
     if (this.stopped) return
     this.stopped = true
+    orca.log(`voice off (${why})`)
     this.reply?.stop()
     this.rec?.kill()
     this.player?.flush()
@@ -369,6 +370,8 @@ class VoiceSession {
     } catch {
       return
     }
+    if (ev.type === 'input_audio_buffer.speech_started' || ev.type === 'conversation.item.input_audio_transcription.completed')
+      orca.log(`${ev.type}${ev.transcript ? `: ${ev.transcript}` : ''}`)
     switch (ev.type) {
       case 'conversation.item.input_audio_transcription.completed':
         void this.onUserTurn(String(ev.item_id), String(ev.transcript ?? ''))
