@@ -50,14 +50,33 @@ export function findAnchor(entries: ReadEntry[], sentText: string, fallback: boo
   return -1
 }
 
+// How much of a message that may still be growing is safe to speak: up to the last finished
+// sentence or line. Shaping closes an unfinished line with a full stop, so speaking "Great" early
+// left the real "." to start the next piece, and the TTS read it out as "dot".
+export function settledLength(say: string): number {
+  let end = 0
+  const re = /[.!?:;](?=\s)|\n/g
+  for (let m = re.exec(say); m; m = re.exec(say)) end = m.index + 1
+  return end
+}
+
 // The not-yet-spoken speech after the anchor, recorded in the ledger as it is returned.
+// `complete`: the agent has finished, so the last message is whole too.
 export function newSpeech(
   entries: ReadEntry[],
   at: number,
   chatId: string,
   ledger: SpokenLedger,
-  touched: Set<string>
+  touched: Set<string>,
+  complete = true
 ): string[] {
+  let last = -1
+  for (let i = entries.length - 1; i > at; i--) {
+    if (entries[i].kind === 'message' && entries[i].role === 'assistant' && entries[i].text) {
+      last = i
+      break
+    }
+  }
   const anchor = entries[at].text ?? ''
   const out: string[] = []
   for (let i = at + 1; i < entries.length; i++) {
@@ -66,7 +85,8 @@ export function newSpeech(
     const key = messageKey(chatId, anchor, i - at)
     const done = ledger.get(key)
     // Only the part above a `---` line is for hearing; the rest stays in the chat.
-    const say = spokenPart(e.text)
+    const full = spokenPart(e.text)
+    const say = complete || i !== last ? full : full.slice(0, settledLength(full))
     if (say.length > done) {
       ledger.set(key, say.length)
       touched.add(key)

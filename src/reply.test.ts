@@ -42,3 +42,16 @@ test('the same question in another chat is a different message', () => {
   ledger.close(t)
   assert.deepEqual(newSpeech([user('q'), bot('There.')], 0, 'b', ledger, new Set()), ['There.'])
 })
+
+test('a message still being written is spoken a finished sentence at a time, never with a stray full stop', () => {
+  const ledger = new SpokenLedger()
+  const t = new Set<string>()
+  assert.deepEqual(newSpeech([user('q'), bot('Great')], 0, 'c', ledger, t, false), [], 'an unfinished sentence waits')
+  assert.deepEqual(newSpeech([user('q'), bot('Great. Enjoy test')], 0, 'c', ledger, t, false), ['Great.'])
+  assert.deepEqual(newSpeech([user('q'), bot('Great. Enjoy testing it.')], 0, 'c', ledger, t, true), ['Enjoy testing it.'])
+})
+
+test('an earlier message is whole even while the agent is still working', () => {
+  const ledger = new SpokenLedger()
+  assert.deepEqual(newSpeech([user('q'), bot('On it'), bot('Look')], 0, 'c', ledger, new Set(), false), ['On it.'])
+})

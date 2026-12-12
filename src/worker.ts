@@ -419,7 +419,7 @@ class ReplyTracker {
     const at = findAnchor(entries, this.sentText, Date.now() - this.startedAt > 5000)
     if (at >= 0) {
       this.sawUser = true
-      for (const piece of newSpeech(entries, at, this.chat.sessionId, ledger, this.touched)) this.s.replyDelta(this.itemId, `${piece} `)
+      for (const piece of newSpeech(entries, at, this.chat.sessionId, ledger, this.touched, state !== undefined && state !== 'working')) this.s.replyDelta(this.itemId, `${piece} `)
     }
     const finished = this.sawUser && state !== undefined && state !== 'working'
     if (finished || Date.now() - this.startedAt > REPLY_TIMEOUT_MS) {
