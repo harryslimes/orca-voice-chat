@@ -17,7 +17,6 @@ const STATUS_ID = 'voice'
 const POLL_MS = 700
 const REPLY_TIMEOUT_MS = 15 * 60 * 1000
 const DEFAULT_VOICE = 'omnivoice|clone:samantha_02'
-const ACK_DELAY_MS = 600
 export const DEFAULT_ACKS = ['On it.', 'Okay, one sec.', 'Sure, let me look.', 'Got it, give me a moment.', 'Okay.', 'Let me check.', 'Right, on it.']
 let lastAck = ''
 
@@ -270,13 +269,6 @@ class ReplyTracker {
 
   start(): void {
     this.schedule(POLL_MS)
-    // An agent turn takes seconds before its first paragraph is done. Say something short so the
-    // silence doesn't read as "it didn't hear me" — unless real text arrives first.
-    if (!this.s.ackPhrases.length) return
-    this.ackTimer = setTimeout(() => {
-      const phrase = pickAck(this.s.ackPhrases)
-      if (phrase && !this.cancelled && this.spoken.size === 0) this.s.replyDelta(this.itemId, `${phrase} `)
-    }, ACK_DELAY_MS)
   }
 
   stop(): void {
@@ -639,6 +631,12 @@ class VoiceSession {
       this.alreadySent = null
     }
     if (!text) return
+    // An agent takes seconds to answer, and the send itself about one: acknowledge the moment the
+    // turn ends so the silence doesn't read as "it didn't hear me".
+    if (this.ackPhrases.length) {
+      const phrase = pickAck(this.ackPhrases)
+      if (phrase) this.replyDelta(itemId, `${phrase} `)
+    }
     const busy = this.reply !== null && !this.reply.cancelled
     this.reply?.stop()
     setStatus('sending', this.chat.title)
