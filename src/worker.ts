@@ -782,7 +782,7 @@ class VoiceSession {
         const so_far = (this.partial.get(id) ?? '') + String(ev.delta ?? '')
         this.partial.set(id, so_far)
         if (!this.liveKey) this.beginLive()
-        postPanel('voice.heard', { itemId: this.liveKey ?? id, text: so_far, final: false, at: Date.now() })
+        postPanel('voice.heard', { itemId: this.liveKey ?? id, text: this.unsent(so_far), final: false, at: Date.now() })
         break
       }
       // No acknowledgement on input_audio_buffer.committed: it now comes before transcription, for
@@ -806,7 +806,7 @@ class VoiceSession {
         // The final text replaces the live line for this turn.
         postPanel('voice.heard', {
           itemId: this.liveKey ?? String(ev.item_id),
-          text: String(ev.transcript ?? ''),
+          text: this.unsent(String(ev.transcript ?? '')),
           final: true,
           at: Date.now()
         })
@@ -836,6 +836,13 @@ class VoiceSession {
         if (ev.error?.code !== 'turn_not_waiting' && ev.error?.code !== 'input_audio_buffer_commit_empty') orca.log(`server error: ${JSON.stringify(ev.error ?? ev)}`)
         break
     }
+  }
+
+  // What the panel shows must be what the chat gets. A continued turn is re-transcribed whole,
+  // but only the words past what was already sent go to the chat, so show only those.
+  private unsent(text: string): string {
+    if (this.alreadySent === null) return text
+    return dropLeadingWords(text.trim(), wordCount(this.alreadySent)) || text
   }
 
   private async onUserTurn(itemId: string, transcript: string): Promise<void> {
