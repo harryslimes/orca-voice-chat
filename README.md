@@ -11,8 +11,12 @@ writes the answers; a voice server does the listening and speaking.
   while focus is still settling waits for it and goes to the settled chat. A sentence goes to the chat
   you were on when you started saying it, even if you click away mid-way; a reply already coming from
   the old chat still plays. With *Announce switch* set to `voice`, "Now talking to …" is said once things
-  are quiet (never over a reply); by default it is silent and only the status bar and panel change. A workspace with no chat leaves the target
-  where it was ("No chat in …, still on …").
+  are quiet (never over a reply); by default it is silent and only the status bar and panel change. A workspace with no chat becomes the target
+  all the same ("No chat open in … yet: speaking starts one"): the first thing you say there starts a Claude chat
+  in it (`orca agent launch --surface chat --focus`, on the workspace's own host, paired servers included), opens
+  it in the app, and sends your words to it. Nothing starts until you speak, so passing through costs nothing. If
+  you typed into an empty chat tab in the meantime, that chat is used instead. Pinned mode never starts one:
+  starting voice pinned in a workspace with no chat says so.
 - **Pin** (the panel's switch, the *Voice chat: pin or unpin* command, or the *Target* setting) keeps
   voice on one chat wherever you go; the status bar shows `pinned`.
 - Your words go into the chat as your message. While the agent is still working, they steer its turn.
@@ -40,7 +44,7 @@ writes the answers; a voice server does the listening and speaking.
    Optionally set *Output device* (`pactl list short sinks`, e.g. `hdmi`) when the speaker is a different device.
 5. **Pick a voice and a speech-to-text model** in the panel, once the lists have loaded. Both default to
    "the server's default" (empty setting: nothing is sent and the server chooses).
-6. Press **Ctrl+Shift+Space** (or Start in the panel) in a workspace with a chat.
+6. Press **Ctrl+Shift+Space** (or Start in the panel) in a workspace. If it has no chat, the first thing you say starts one.
 
 ## Voice server
 
@@ -83,7 +87,7 @@ committed turns and failed transcriptions there were, and how many of each came 
   (`bin/<os>-<arch>/orca-voice-audio`, built from `sidecar/` by `scripts/build-sidecar.sh`), which Linux can
   try too with `ORCA_VOICE_AUDIO_BACKEND=cpal` in Orca's environment.
 - Orca 1.4.248 or later, with plugins on. The plugin runs as a trusted worker: it uses the `orca` CLI
-  (`agent list/send/read`) to reach chats.
+  (`agent list/send/read/launch`, `worktree show`) to reach and start chats.
 
 ## Development
 

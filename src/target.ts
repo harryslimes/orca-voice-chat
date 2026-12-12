@@ -3,7 +3,37 @@
 // workspace, in "pinned" mode it stays put. Kept free of Orca and the CLI (both come in as deps)
 // so the timing rules below can be tested with fakes.
 
-export type Chat = { sessionId: string; title: string; envArgs: string[]; agent: string }
+export type Chat = {
+  sessionId: string
+  title: string
+  envArgs: string[]
+  agent: string
+  // Set on a chat that does not exist yet: the focused workspace had none, so the first turn sent
+  // to it starts one there (see ChatTarget.resolve). Its sessionId is only a placeholder.
+  start?: { workspaceId: string; displayName: string }
+}
+// The agent a started chat runs.
+export const NEW_CHAT_AGENT = 'claude'
+
+export function unstartedChat(ctx: { workspaceId: string; displayName: string }, envArgs: string[]): Chat {
+  return {
+    sessionId: `new:${ctx.workspaceId}`,
+    title: `new chat in ${ctx.displayName}`,
+    envArgs,
+    agent: NEW_CHAT_AGENT,
+    start: { workspaceId: ctx.workspaceId, displayName: ctx.displayName }
+  }
+}
+
+export function startingNotice(displayName: string): string {
+  return `No chat open in ${displayName} yet: speaking starts one`
+}
+
+// What `orca agent launch --json` returns, as far as it is used here.
+export type LaunchResult = {
+  outcome?: { kind?: string; handle?: string; sessionId?: string }
+  receipt?: { detail?: string }
+}
 export type FocusContext = { workspaceId?: string; displayName: string } | null
 export type TargetMode = 'follow' | 'pinned'
 // Whether a switch is spoken. The status bar and panel update either way.
@@ -36,6 +66,69 @@ export class ChatLocator {
     // server (up to 8 s), which would make each switch back to it feel broken.
     private readonly hosts: Map<string, HostEntry> = new Map()
   ) {}
+
+  // A chat to target in a workspace that has none yet: nothing is started until a turn is sent to
+  // it (an idle chat with no client is evicted by the server after a few minutes). Null when the
+  // workspace can't be found on this machine or any paired server.
+  async unstarted(ctx: { workspaceId: string; displayName: string }): Promise<Chat | null> {
+    const host = await this.hostOf(ctx)
+    return host ? unstartedChat(ctx, host.envArgs) : null
+  }
+
+  // Starts the chat an unstarted one stands for, in its workspace, and shows it in the app. A chat
+  // that turned up there meanwhile (the person typed into the empty tab they had open) is used
+  // instead of starting a second.
+  async start(chat: Chat): Promise<Chat> {
+    const ctx = chat.start
+    if (!ctx) return chat
+    const existing = await this.find(ctx)
+    if (existing) return existing
+    const r = await this.deps.cli<LaunchResult>(
+      ['agent', 'launch', '--agent', chat.agent, '--surface', 'chat', '--worktree', `id:${ctx.workspaceId}`, '--focus', ...chat.envArgs],
+      60000
+    )
+    const out = r.outcome
+    const sessionId = out?.sessionId || out?.handle?.replace(/^orca_session_id:/, '')
+    if (out?.kind !== 'structured' || !sessionId)
+      throw new Error(`Orca didn't start a chat in ${ctx.displayName}${r.receipt?.detail ? `: ${r.receipt.detail}` : ''}`)
+    this.deps.log(`started chat ${sessionId} in ${ctx.displayName}`)
+    return { sessionId, title: ctx.displayName, envArgs: chat.envArgs, agent: chat.agent }
+  }
+
+  // Which host a workspace lives on, whether or not it has a chat.
+  private async hostOf(ctx: { workspaceId: string; displayName: string }): Promise<HostEntry | null> {
+    const cached = this.hosts.get(ctx.workspaceId)
+    if (cached) return cached
+    const ws = (await this.deps.listWorkspaces()).find((w) => w.id === ctx.workspaceId)
+    if (ws) {
+      const hostId = ws.hostId ?? 'local'
+      const entry: HostEntry = {
+        envArgs: hostId.startsWith('runtime:') ? ['--environment', hostId.slice('runtime:'.length)] : [],
+        path: ws.path
+      }
+      this.hosts.set(ctx.workspaceId, entry)
+      return entry
+    }
+    // A paired server's workspace: ask each server whether it has it.
+    const { environments } = await this.deps.cli<{ environments: { id: string; name: string }[] }>(['environment', 'list'])
+    const found = await Promise.allSettled(
+      environments.map(async (e) => {
+        const entry: HostEntry = { envArgs: ['--environment', e.id] }
+        const r = await this.deps.cli<{ worktree?: { id?: string; path?: string } }>(
+          ['worktree', 'show', '--worktree', `id:${ctx.workspaceId}`, ...entry.envArgs],
+          8000
+        )
+        return r.worktree?.id === ctx.workspaceId ? { ...entry, path: r.worktree.path } : null
+      })
+    )
+    for (const f of found)
+      if (f.status === 'fulfilled' && f.value) {
+        this.hosts.set(ctx.workspaceId, f.value)
+        return f.value
+      }
+    this.deps.log(`hostOf: ${ctx.workspaceId} not found locally or on ${environments.map((e) => e.name).join(', ')}`)
+    return null
+  }
 
   async find(ctx: { workspaceId: string; displayName: string }): Promise<Chat | null> {
     const cached = this.hosts.get(ctx.workspaceId)
@@ -98,7 +191,10 @@ export const FOCUS_DEBOUNCE_MS = 400
 export const ANNOUNCE_RETRY_MS = 500
 
 export type TargetDeps = {
+  // The newest chat in a workspace, or an unstarted one (Chat.start) when it has none.
   locate(ctx: { workspaceId: string; displayName: string }): Promise<Chat | null>
+  // Starts an unstarted chat; see ChatLocator.start.
+  start(chat: Chat): Promise<Chat>
   setTimer(fn: () => void, ms: number): unknown
   clearTimer(handle: unknown): void
   // Nothing playing, no reply in flight, the user not speaking.
@@ -131,6 +227,9 @@ export class ChatTarget {
   // Switching back to it needs no announcement.
   private lastKnown: string
   private sentTo = new Map<string, Chat>()
+  // Unstarted chats by placeholder id: being started, then the chat that was started.
+  private starting = new Map<string, Promise<Chat>>()
+  private started = new Map<string, Chat>()
 
   constructor(
     private readonly deps: TargetDeps,
@@ -143,6 +242,12 @@ export class ChatTarget {
     this.workspaceId = workspaceId
     this.lastKnown = start.sessionId
     this.mode = mode
+    this.notice = this.ownNotice()
+  }
+
+  // The notice the target needs whatever focus does: one that doesn't exist yet says so.
+  private ownNotice(): string {
+    return this.chat.start ? startingNotice(this.chat.start.displayName) : ''
   }
 
   dispose(): void {
@@ -208,8 +313,8 @@ export class ChatTarget {
     if (ctx.workspaceId === this.workspaceId) {
       // Back where the target already is: a re-lookup could hop to a sibling chat that merely
       // updated more recently, which is not a focus change.
-      if (this.notice) {
-        this.notice = ''
+      if (this.notice !== this.ownNotice()) {
+        this.notice = this.ownNotice()
         this.deps.changed()
       }
       return
@@ -222,11 +327,12 @@ export class ChatTarget {
     }
     if (seq !== this.seq || this.disposed || this.mode === 'pinned') return
     if (!found) {
-      this.notice = `No chat in ${ctx.displayName}, still on ${this.chat.title}`
+      this.notice = `Couldn't find ${ctx.displayName}, still on ${this.chat.title}`
       this.deps.changed()
       return
     }
-    this.notice = ''
+    if (found.start) found = this.started.get(found.sessionId) ?? found
+    this.notice = found.start ? startingNotice(ctx.displayName) : ''
     this.chat = found
     this.workspaceId = ctx.workspaceId
     this.deps.changed()
@@ -260,7 +366,7 @@ export class ChatTarget {
   setMode(mode: TargetMode): void {
     if (mode === this.mode) return
     this.mode = mode
-    this.notice = ''
+    this.notice = this.ownNotice()
     if (mode === 'pinned') {
       this.seq++ // a lookup still running for the old focus must not move a fresh pin
       if (this.timer) this.deps.clearTimer(this.timer)
@@ -272,6 +378,36 @@ export class ChatTarget {
     this.deps.changed()
     // Unpinning means "go where I am now", without waiting out the debounce.
     if (this.focused) void this.settle(this.focused)
+  }
+
+  // The chat a turn really goes to: an unstarted one is started now, at the first turn sent to it,
+  // and only once however many turns arrive while it starts. Throws when it can't be started; the
+  // next turn tries again.
+  async resolve(chat: Chat): Promise<Chat> {
+    if (!chat.start) return chat
+    const done = this.started.get(chat.sessionId)
+    if (done) return done
+    let pending = this.starting.get(chat.sessionId)
+    if (!pending) {
+      pending = this.deps.start(chat)
+      this.starting.set(chat.sessionId, pending)
+    }
+    let real: Chat
+    try {
+      real = await pending
+    } finally {
+      this.starting.delete(chat.sessionId)
+    }
+    this.started.set(chat.sessionId, real)
+    for (const [item, c] of this.sentTo) if (c.sessionId === chat.sessionId) this.sentTo.set(item, real)
+    if (this.lastKnown === chat.sessionId) this.lastKnown = real.sessionId
+    if (this.latched?.sessionId === chat.sessionId) this.latched = real
+    if (this.chat.sessionId === chat.sessionId && !this.disposed) {
+      this.chat = real
+      this.notice = ''
+      this.deps.changed()
+    }
+    return real
   }
 
   // The user started speaking (or pressed talk): this turn goes to the chat targeted now, even if

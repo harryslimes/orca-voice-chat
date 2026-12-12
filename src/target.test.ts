@@ -1,5 +1,16 @@
 import { assert, test } from 'orca/testing'
-import { ANNOUNCE_RETRY_MS, ChatLocator, ChatTarget, FOCUS_DEBOUNCE_MS, withVoiceNote, type Chat, type ListedAgent, type TargetDeps } from './target'
+import {
+  ANNOUNCE_RETRY_MS,
+  ChatLocator,
+  ChatTarget,
+  FOCUS_DEBOUNCE_MS,
+  startingNotice,
+  unstartedChat,
+  withVoiceNote,
+  type Chat,
+  type ListedAgent,
+  type TargetDeps
+} from './target'
 
 const chat = (id: string, title = id): Chat => ({ sessionId: id, title, envArgs: [], agent: 'claude' })
 const A = chat('a', 'Chat A')
@@ -7,17 +18,23 @@ const B = chat('b', 'Chat B')
 const C = chat('c', 'Chat C')
 
 // Timers that only fire when told to, and a host lookup answered from a table.
-function harness(byWorkspace: Record<string, Chat | null>, opts: { idle?: () => boolean } = {}) {
+function harness(byWorkspace: Record<string, Chat | null>, opts: { idle?: () => boolean; start?: (c: Chat) => Promise<Chat> } = {}) {
   let t = 0
   let seq = 0
   const timers = new Map<number, { at: number; fn: () => void }>()
   const announced: string[] = []
   const lookups: string[] = []
+  const starts: string[] = []
   let changes = 0
   const deps: TargetDeps = {
     locate: async (ctx) => {
       lookups.push(ctx.workspaceId)
       return byWorkspace[ctx.workspaceId] ?? null
+    },
+    start: async (c) => {
+      starts.push(c.sessionId)
+      if (opts.start) return opts.start(c)
+      return chat(`real-${c.start?.workspaceId}`, `Started ${c.start?.displayName}`)
     },
     setTimer: (fn, ms) => {
       const id = ++seq
@@ -43,7 +60,7 @@ function harness(byWorkspace: Record<string, Chat | null>, opts: { idle?: () => 
     t = until
     await flush()
   }
-  return { deps, advance, announced, lookups, changes: () => changes }
+  return { deps, advance, announced, lookups, starts, changes: () => changes }
 }
 
 const flush = async () => {
@@ -112,7 +129,7 @@ test('a held turn in a workspace with no chat goes to the old chat with the noti
   const sent = target.forTurn('item1')
   await h.advance(FOCUS_DEBOUNCE_MS)
   assert.equal((await sent).sessionId, 'a')
-  assert.equal(target.notice, 'No chat in ws wsEmpty, still on Chat A')
+  assert.equal(target.notice, "Couldn't find ws wsEmpty, still on Chat A")
 })
 
 test('switching A to B to A inside the window changes nothing and says nothing', async () => {
@@ -170,7 +187,7 @@ test('a focused workspace with no chat keeps the target and says so', async () =
   target.focusChanged(focus('wsEmpty'))
   await h.advance(FOCUS_DEBOUNCE_MS)
   assert.equal(target.chat.sessionId, 'a')
-  assert.equal(target.notice, 'No chat in ws wsEmpty, still on Chat A')
+  assert.equal(target.notice, "Couldn't find ws wsEmpty, still on Chat A")
   assert.deepEqual(h.announced, [])
   target.focusChanged(focus('wsA'))
   await h.advance(FOCUS_DEBOUNCE_MS)
@@ -272,4 +289,175 @@ test('the locator remembers which host a workspace lives on', async () => {
   assert.equal(again?.sessionId, 'new')
   assert.deepEqual(calls, ['agent list --environment env-gx'], 'one call to the known host, no scan')
   assert.equal(await loc.find({ workspaceId: 'local-ws', displayName: 'local' }), null)
+})
+
+// ------------------------------------------------ workspaces with no chat yet
+
+const emptyWs = { workspaceId: 'wsNew', displayName: 'ws wsNew' }
+const NEW = unstartedChat(emptyWs, ['--environment', 'nexus'])
+
+test('focus on a workspace with no chat targets a chat to start there, and starts nothing yet', async () => {
+  const h = harness({ wsNew: NEW })
+  const target = new ChatTarget(h.deps, A, 'wsA')
+  target.focusChanged(focus('wsNew'))
+  await h.advance(FOCUS_DEBOUNCE_MS)
+  assert.equal(target.chat.sessionId, NEW.sessionId)
+  assert.equal(target.notice, startingNotice('ws wsNew'))
+  assert.ok(!target.notice.startsWith('No chat in'), target.notice)
+  assert.deepEqual(h.starts, [], 'an idle chat would be evicted: nothing starts until a turn is sent')
+})
+
+test('the first turn to an unstarted chat starts it once, and later turns go to the started chat', async () => {
+  let release: (c: Chat) => void = () => undefined
+  const h = harness({ wsNew: NEW }, { start: () => new Promise<Chat>((r) => (release = r)) })
+  const target = new ChatTarget(h.deps, A, 'wsA')
+  target.focusChanged(focus('wsNew'))
+  await h.advance(FOCUS_DEBOUNCE_MS)
+  target.latch()
+  const first = await target.forTurn('t1')
+  assert.ok(first.start, 'the turn is told where it goes before anything starts')
+  // A second turn arrives while the first is still starting the chat.
+  const second = await target.forTurn('t2')
+  const a = target.resolve(first)
+  const b = target.resolve(second)
+  await flush()
+  assert.deepEqual(h.starts, [NEW.sessionId], 'one chat, however many turns arrive while it starts')
+  const real = chat('real', 'nudibranch')
+  release(real)
+  assert.equal((await a).sessionId, 'real')
+  assert.equal((await b).sessionId, 'real')
+  assert.equal(target.chat.sessionId, 'real', 'the target is now the started chat')
+  assert.equal(target.notice, '')
+  // The rest of a turn the server cancelled goes to the started chat, not a fresh placeholder.
+  assert.equal((await target.forTurn('t3', 't1')).sessionId, 'real')
+  assert.equal((await target.resolve(target.chat)).sessionId, 'real')
+  assert.deepEqual(h.starts, [NEW.sessionId])
+})
+
+test('a chat that failed to start is tried again on the next turn', async () => {
+  let fail = true
+  const h = harness(
+    { wsNew: NEW },
+    { start: async () => (fail ? Promise.reject(new Error('host unreachable')) : chat('real', 'nudibranch')) }
+  )
+  const target = new ChatTarget(h.deps, A, 'wsA')
+  target.focusChanged(focus('wsNew'))
+  await h.advance(FOCUS_DEBOUNCE_MS)
+  const turn = await target.forTurn('t1')
+  await assert.rejects(target.resolve(turn), /host unreachable/)
+  assert.equal(target.chat.sessionId, NEW.sessionId)
+  assert.equal(target.notice, startingNotice('ws wsNew'))
+  fail = false
+  assert.equal((await target.resolve(await target.forTurn('t2'))).sessionId, 'real')
+  assert.equal(h.starts.length, 2)
+})
+
+test('leaving and coming back to a workspace whose chat was started keeps that chat', async () => {
+  const h = harness({ wsNew: NEW, wsA: A })
+  const target = new ChatTarget(h.deps, A, 'wsA')
+  target.focusChanged(focus('wsNew'))
+  await h.advance(FOCUS_DEBOUNCE_MS)
+  await target.resolve(await target.forTurn('t1'))
+  target.focusChanged(focus('wsA'))
+  await h.advance(FOCUS_DEBOUNCE_MS)
+  // agent list may not show the new chat yet: the lookup still says "unstarted".
+  target.focusChanged(focus('wsNew'))
+  await h.advance(FOCUS_DEBOUNCE_MS)
+  assert.equal(target.chat.sessionId, 'real-wsNew')
+  assert.equal(target.notice, '')
+  assert.equal((await target.resolve(await target.forTurn('t2'))).sessionId, 'real-wsNew')
+  assert.equal(h.starts.length, 1)
+})
+
+test('voice started in a workspace with no chat shows the notice, and keeps it when focus comes back', async () => {
+  const h = harness({ wsA: A })
+  const target = new ChatTarget(h.deps, NEW, 'wsNew')
+  assert.equal(target.notice, startingNotice('ws wsNew'))
+  target.focusChanged(focus('wsA'))
+  await h.advance(FOCUS_DEBOUNCE_MS / 2)
+  target.focusChanged(focus('wsNew'))
+  await h.advance(FOCUS_DEBOUNCE_MS)
+  assert.equal(target.notice, startingNotice('ws wsNew'))
+})
+
+test('pinned never follows focus into a workspace with no chat', async () => {
+  const h = harness({ wsNew: NEW })
+  const target = new ChatTarget(h.deps, A, 'wsA', 'pinned')
+  target.focusChanged(focus('wsNew'))
+  await h.advance(FOCUS_DEBOUNCE_MS * 2)
+  target.latch()
+  const turn = await target.forTurn('t1')
+  assert.equal(turn.sessionId, 'a')
+  assert.equal((await target.resolve(turn)).sessionId, 'a')
+  assert.deepEqual(h.lookups, [])
+  assert.deepEqual(h.starts, [])
+})
+
+function fakeCli(answers: (args: string[]) => unknown) {
+  const calls: string[] = []
+  const loc = new ChatLocator({
+    listWorkspaces: async () => [{ id: 'local-ws', path: '/p', hostId: 'local' }],
+    cli: async <T,>(args: string[]) => {
+      calls.push(args.join(' '))
+      return answers(args) as T
+    },
+    log: () => undefined
+  })
+  return { loc, calls }
+}
+
+test('the locator finds the host of a workspace with no chat, on a paired server too', async () => {
+  const { loc, calls } = fakeCli((args) => {
+    if (args[0] === 'environment') return { environments: [{ id: 'env-gx', name: 'gx' }, { id: 'env-nexus', name: 'nexus-6' }] }
+    if (args[0] === 'worktree') {
+      const env = args[args.indexOf('--environment') + 1]
+      if (env === 'env-nexus') return { worktree: { id: 'repo::/home/jc/nudibranch', path: '/home/jc/nudibranch' } }
+      throw new Error('worktree not found')
+    }
+    return { agents: [] }
+  })
+  const local = await loc.unstarted({ workspaceId: 'local-ws', displayName: 'local' })
+  assert.deepEqual(local?.envArgs, [])
+  assert.equal(local?.start?.workspaceId, 'local-ws')
+  const remote = await loc.unstarted({ workspaceId: 'repo::/home/jc/nudibranch', displayName: 'nudibranch' })
+  assert.deepEqual(remote?.envArgs, ['--environment', 'env-nexus'])
+  assert.equal(remote?.title, 'new chat in nudibranch')
+  assert.ok(calls.includes('worktree show --worktree id:repo::/home/jc/nudibranch --environment env-nexus'), calls.join('\n'))
+  calls.length = 0
+  await loc.unstarted({ workspaceId: 'repo::/home/jc/nudibranch', displayName: 'nudibranch' })
+  assert.deepEqual(calls, [], 'the host is remembered')
+  assert.equal(await loc.unstarted({ workspaceId: 'gone', displayName: 'gone' }), null)
+})
+
+test('starting a chat launches claude as a chat on the workspace host, in view', async () => {
+  const { loc, calls } = fakeCli((args) => {
+    if (args[0] === 'environment') return { environments: [{ id: 'env-nexus', name: 'nexus-6' }] }
+    if (args[0] === 'worktree') return { worktree: { id: 'repo::/w', path: '/w' } }
+    if (args[1] === 'launch')
+      return { outcome: { kind: 'structured', handle: 'orca_session_id:s-1', sessionId: 's-1' }, receipt: { detail: 'chat' } }
+    return { agents: [] }
+  })
+  const pending = await loc.unstarted({ workspaceId: 'repo::/w', displayName: 'w' })
+  const started = await loc.start(pending as Chat)
+  assert.equal(started.sessionId, 's-1')
+  assert.equal(started.start, undefined)
+  assert.deepEqual(started.envArgs, ['--environment', 'env-nexus'])
+  assert.ok(
+    calls.includes('agent launch --agent claude --surface chat --worktree id:repo::/w --focus --environment env-nexus'),
+    calls.join('\n')
+  )
+})
+
+test('starting a chat uses one that appeared meanwhile, and refuses a terminal fallback', async () => {
+  let agents: ListedAgent[] = []
+  const { loc, calls } = fakeCli((args) => {
+    if (args[1] === 'launch') return { outcome: { kind: 'terminal', handle: 'term-1' }, receipt: { detail: 'Chat is off for claude' } }
+    return { agents }
+  })
+  const pending = (await loc.unstarted({ workspaceId: 'local-ws', displayName: 'local' })) as Chat
+  agents = [{ kind: 'chat', agent: 'claude', orcaSessionId: 'typed', worktreeId: 'local-ws', title: 'Typed', updatedAt: 1 }]
+  assert.equal((await loc.start(pending)).sessionId, 'typed', 'the tab the person typed into')
+  assert.ok(!calls.some((c) => c.startsWith('agent launch')))
+  agents = []
+  await assert.rejects(loc.start(pending), /didn't start a chat in local: Chat is off for claude/)
 })

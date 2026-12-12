@@ -552,13 +552,20 @@ class VoiceSession {
     setStatus('connecting')
     this.cli = cliPath(await setting('cliPath', ''))
     const ctx = await orca.host.call('workspace.readContext')
-    if (!ctx?.workspaceId) throw new Error('Open a workspace with a chat first')
+    if (!ctx?.workspaceId) throw new Error('Open a workspace first')
     const loc = locator(this.cli)
-    const chat = await loc.find({ workspaceId: ctx.workspaceId, displayName: ctx.displayName })
-    if (!chat) throw new Error(`No chat in ${ctx.displayName}`)
+    const where = { workspaceId: ctx.workspaceId, displayName: ctx.displayName }
+    const mode = await targetMode()
+    // A workspace with no chat gets one, started when the first turn is sent. Not when pinned:
+    // there is nothing to pin to yet.
+    let chat = await loc.find(where)
+    if (!chat && mode === 'pinned') throw new Error(`No chat in ${ctx.displayName} to pin voice to; open one, or set Target to follow`)
+    if (!chat) chat = await loc.unstarted(where)
+    if (!chat) throw new Error(`Couldn't find ${ctx.displayName} on this machine or a paired server`)
     this.target = new ChatTarget(
       {
-        locate: (c) => loc.find(c),
+        locate: async (c) => (await loc.find(c)) ?? (await loc.unstarted(c)),
+        start: (c) => loc.start(c),
         setTimer: (fn, ms) => setTimeout(fn, ms),
         clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
         idle: () => this.idle(),
@@ -572,7 +579,7 @@ class VoiceSession {
       },
       chat,
       ctx.workspaceId,
-      await targetMode(),
+      mode,
       await announceSwitch()
     )
     const server = await setting('serverUrl', DEFAULT_SERVER)
@@ -632,8 +639,9 @@ class VoiceSession {
     const t = this.target
     if (!t) return setStatus(status, '', detail)
     const title = t.chat.title.slice(0, 32)
-    const text = t.mode === 'pinned' ? `pinned · ${title}` : t.notice ? `still on ${title}` : title
-    setStatus(status, text, t.notice || detail)
+    const text = t.mode === 'pinned' ? `pinned · ${title}` : t.notice && !t.chat.start ? `still on ${title}` : title
+    // A chat being started says so over the standing notice.
+    setStatus(status, text, status === 'sending' && detail ? detail : t.notice || detail)
   }
 
   focusChanged(ctx: Parameters<ChatTarget['focusChanged']>[0]): void {
@@ -1111,10 +1119,25 @@ class VoiceSession {
       continues = this.continues
       this.continues = null
     }
-    const chat = await this.target.forTurn(itemId, continues)
+    let chat = await this.target.forTurn(itemId, continues)
     if (this.stopped) return
     if (!text) return
     this.ack(itemId, text)
+    if (chat.start) {
+      // The workspace had no chat: start one there now, at the first turn, not when focus arrived.
+      const where = chat.start.displayName
+      this.status('sending', `Starting a chat in ${where}…`)
+      try {
+        chat = await this.target.resolve(chat)
+      } catch (err) {
+        orca.log(`starting a chat in ${where} failed: ${String(err)}`)
+        this.status('listening')
+        this.replyDelta(itemId, `Sorry, I couldn't start a chat in ${where}.`)
+        this.replyDone(itemId)
+        return
+      }
+      if (this.stopped) return
+    }
     // Steering (--now) goes to whichever chat this turn targets, if its agent is mid-turn: what was
     // said is meant now, not after the agent finishes. The pending reply here is abandoned either
     // way, since the user spoke again.
