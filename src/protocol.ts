@@ -21,6 +21,8 @@ declare module 'orca' {
     // `current` is the setting ('' = the server's default); `default` the id the server would use then.
     'stt.list': { input: Record<string, never>; output: { models: SttModel[]; default: string; current: string; error?: string } }
     'stt.apply': { input: { model: string }; output: { live: boolean } }
+    // Tests the saved serverUrl by fetching its /v1/audio/voices.
+    'server.test': { input: Record<string, never>; output: { ok: boolean; message: string } }
     'voice.talk': { input: Record<string, never>; output: { message: string } }
     'voice.apply': { input: { voice: string }; output: { live: boolean } }
     'voice.toggle': { input: Record<string, never>; output: { on: boolean; message: string } }

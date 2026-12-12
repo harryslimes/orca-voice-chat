@@ -24,6 +24,24 @@ writes the answers; a voice server does the listening and speaking.
 - The **Voice** sidebar panel: start/stop, patience, push to talk, voice model then voice and the speech-to-text model (all applied live; the lists reload when the server URL changes), and
   what the server heard, live as you speak.
 
+## Setup
+
+1. **Run a voice server.** The plugin only speaks to one; it does not ship one. The server is the separate
+   voice-harness project (any server implementing the protocol under *Voice server* below works). Note its
+   realtime URL, e.g. `wss://voice.example:8770/v1/realtime`.
+2. **Install** the plugin in Orca (Settings, Plugins; or `orca plugin dev load . --approve <fingerprint>` from a
+   checkout, see *Development*). It needs Linux with PipeWire, see *Requirements*.
+3. **Set the server URL.** Until you do, the **Voice** panel shows a setup card in place of the pickers: type the
+   URL and press **Test connection**, which saves it and reports "Connected, N voices" or the error. The same
+   setting is *Voice server* in the plugin settings, and the panel has a small **Test** button beside the server
+   line later. Switching voice on with no URL set does nothing but say where to set it.
+4. **Choose devices.** *Audio device* is part of your mic's PipeWire name (`pactl list short sources`; e.g. part
+   of a headset's name). It is also used for the speaker. Leave it empty for the system default.
+   Optionally set *Output device* (`pactl list short sinks`, e.g. `hdmi`) when the speaker is a different device.
+5. **Pick a voice and a speech-to-text model** in the panel, once the lists have loaded. Both default to
+   "the server's default" (empty setting: nothing is sent and the server chooses).
+6. Press **Ctrl+Shift+Space** (or Start in the panel) in a workspace with a chat.
+
 ## Voice server
 
 The plugin speaks the OpenAI Realtime protocol to a server running in an *external agent* mode
@@ -45,7 +63,7 @@ talk is `?turn_detection=none` plus `input_audio_buffer.commit`.
 
 ## Settings
 
-Voice server URL, target (follow focus or pinned), announce switch (off or spoken), voice, speech-to-text model (`sttModel`; empty for the server's default), audio device (part of the mic's PipeWire name, e.g. a headset), output device (part
+Voice server URL (required, no default), target (follow focus or pinned), announce switch (off or spoken), voice, speech-to-text model (`sttModel`; empty for the server's default), audio device (part of the mic's PipeWire name, e.g. a headset; empty for the system default), output device (part
 of the speaker's name, e.g. `hdmi`, when it isn't the mic's device), echo cancellation, patience, turn taking, speaking while the agent works (`whenBusy`: steer its running turn, the default, or queue behind it),
 acknowledgements (on/off and four phrase lists), and the path to the `orca` CLI.
 

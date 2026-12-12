@@ -14,6 +14,7 @@ import { findAnchor, newSpeech, OpeningGate, SpokenLedger, type ReadEntry } from
 import type { BackendInfo, VoiceInfo, VoiceState } from './protocol'
 import { parseSttModels, sttErrorNotice, sttModelInUse } from './stt'
 import { createAec3, createAudioBackend, type Aec3Canceller, type AudioBackend } from './audio'
+import { formatServerTest, formatServerTestError, serverSetupError } from './server'
 import { TurnDiagnostics } from './diagnostics'
 import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
 
@@ -21,7 +22,8 @@ const RATE = 24000
 const STATUS_ID = 'voice'
 const POLL_MS = 700
 const REPLY_TIMEOUT_MS = 15 * 60 * 1000
-const DEFAULT_VOICE = 'omnivoice|clone:samantha_02'
+// Empty means the server's own default: no `voice` is sent, so it picks.
+const DEFAULT_VOICE = ''
 export type AckKind = 'question' | 'request' | 'closing' | 'other'
 // Setting key and default phrases per kind of turn. `ackPhrases` (the original list) is "other".
 export const ACK_SETTINGS: Record<AckKind, { key: string; phrases: string[] }> = {
@@ -72,7 +74,8 @@ const DIAG_EVERY_MS = 30_000
 const DIDNT_CATCH = "Sorry, I didn't catch that."
 // How long after cutting a reply off a rejected turn still counts as the interruption.
 const INTERRUPT_GRACE_MS = 6000
-const DEFAULT_SERVER = 'wss://gx10-224c.taild40423.ts.net:8770/v1/realtime'
+// No default: a newcomer's server is their own, and the panel walks them through setting it.
+const DEFAULT_SERVER = ''
 // Sent once per chat, in front of the first thing said to it, so the agent knows how its replies
 // are used. Visible in the chat; kept short.
 const VOICE_NOTE =
@@ -109,6 +112,7 @@ export default function activate(api: OrcaWorkerApi): void {
   orca.panels.handle('voice.state', async () => voiceState())
   orca.panels.handle('voices.list', async () => {
     const current = await setting('voice', DEFAULT_VOICE)
+    if (!(await setting('serverUrl', DEFAULT_SERVER))) return { voices: [], backends: [], current }
     try {
       const res = await fetch(voicesUrl(await setting('serverUrl', DEFAULT_SERVER)), { signal: AbortSignal.timeout(8000) })
       const body = (await res.json()) as { voices?: VoiceInfo[]; backends?: BackendInfo[] }
@@ -117,8 +121,20 @@ export default function activate(api: OrcaWorkerApi): void {
       return { voices: [], backends: [], current, error: `Can't load voices: ${err instanceof Error ? err.message : String(err)}` }
     }
   })
+  orca.panels.handle('server.test', async () => {
+    const server = await setting('serverUrl', DEFAULT_SERVER)
+    const missing = serverSetupError(server)
+    if (missing) return { ok: false, message: missing }
+    try {
+      const res = await fetch(voicesUrl(server), { signal: AbortSignal.timeout(8000) })
+      return formatServerTest(res.status, res.ok ? await res.json().catch(() => null) : null)
+    } catch (err) {
+      return formatServerTestError(err)
+    }
+  })
   orca.panels.handle('stt.list', async () => {
     const current = await setting('sttModel', '')
+    if (!(await setting('serverUrl', DEFAULT_SERVER))) return { models: [], default: '', current }
     try {
       const res = await fetch(sttModelsUrl(await setting('serverUrl', DEFAULT_SERVER)), { signal: AbortSignal.timeout(8000) })
       // A 404 has no JSON worth reading (an older server); parse the status first.
@@ -176,7 +192,7 @@ class AckCache {
   }
 
   async prepare(server: string, voice: string, phrases: readonly string[]): Promise<void> {
-    if (!server || !voice) return
+    if (!server) return
     const url = speechUrl(server)
     for (const phrase of phrases) {
       const k = this.key(voice, phrase)
@@ -188,7 +204,7 @@ class AckCache {
             const res = await fetch(url, {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ model: 'tts', voice, input: phrase, response_format: 'pcm' }),
+              body: JSON.stringify({ model: 'tts', ...(voice ? { voice } : {}), input: phrase, response_format: 'pcm' }),
               signal: AbortSignal.timeout(20000)
             })
             if (!res.ok) return
@@ -299,6 +315,8 @@ async function toggle(): Promise<{ on: boolean; message: string }> {
     session.stop('stopped')
     return { on: false, message: 'Voice off' }
   }
+  const missing = serverSetupError(await setting('serverUrl', DEFAULT_SERVER))
+  if (missing) return { on: false, message: missing }
   try {
     const s = new VoiceSession()
     session = s
@@ -558,7 +576,8 @@ class VoiceSession {
       await announceSwitch()
     )
     const server = await setting('serverUrl', DEFAULT_SERVER)
-    if (!server) throw new Error('Set the voice server URL in Settings → Plugins → Voice chat')
+    const missing = serverSetupError(server)
+    if (missing) throw new Error(missing)
     const voice = await setting('voice', DEFAULT_VOICE)
     const match = await setting('deviceMatch', '')
     const outputMatch = await setting('outputMatch', '')
