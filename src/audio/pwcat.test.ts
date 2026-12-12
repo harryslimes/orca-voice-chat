@@ -1,16 +1,17 @@
 import { assert, test } from 'orca/testing'
 import { PwCatBackend } from './pwcat'
 import type { EchoCanceller } from './backend'
+import type { SystemEchoCancel } from './echo-cancel'
 import { FakeClock, fakeSpawn } from './fakes'
 
 const RATE = 24000
 const FRAME = 960 // 20 ms of PCM16 mono at 24 kHz
 
-async function setup(aec?: EchoCanceller) {
+async function setup(aec?: EchoCanceller, systemAec: SystemEchoCancel | null = null) {
   const clock = new FakeClock()
   const { spawn, procs } = fakeSpawn()
   const resolve = async (kind: 'sources' | 'sinks', match: string) => (match ? `${kind}-${match}` : null)
-  const backend = new PwCatBackend({ clock, spawn, resolve })
+  const backend = new PwCatBackend({ clock, spawn, resolve, detectEchoCancel: async () => systemAec })
   const mic: Buffer[] = []
   const ended: string[] = []
   backend.on('mic', (f) => mic.push(f))
@@ -124,4 +125,27 @@ test('a separate output match picks the speaker; the mic keeps the main match', 
   backend.play(Buffer.alloc(FRAME * 4))
   assert.ok(procs.find((p) => p.direction === 'playback')!.args.join(' ').includes('--target sinks-hdmi'))
   backend.stop()
+})
+
+test('a mic already echo-cancelled by the system turns our AEC off; a cancelled speaker alone does not', async () => {
+  const calls: string[] = []
+  const aec = (): EchoCanceller => ({
+    render: () => calls.push('render'),
+    capture: (f) => (calls.push('capture'), f),
+    close: () => calls.push('close')
+  })
+  const mic = await setup(aec(), { node: 'echo-cancel-source', direction: 'mic' })
+  assert.deepEqual(mic.devices.systemEchoCancel, { node: 'echo-cancel-source', direction: 'mic' })
+  assert.deepEqual(calls, ['close'], 'closed at once, not kept for later')
+  mic.rec.data(Buffer.alloc(FRAME))
+  mic.backend.play(Buffer.alloc(FRAME * 4))
+  mic.clock.advance(200)
+  assert.deepEqual(calls, ['close'], 'never fed')
+  assert.equal(mic.mic.length, 1, 'the mic still flows, uncancelled by us')
+
+  calls.length = 0
+  const speaker = await setup(aec(), { node: 'echo-cancel-sink', direction: 'speaker' })
+  assert.equal(speaker.devices.systemEchoCancel?.direction, 'speaker')
+  speaker.rec.data(Buffer.alloc(FRAME))
+  assert.deepEqual(calls, ['capture'])
 })
