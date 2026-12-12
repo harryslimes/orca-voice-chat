@@ -111,3 +111,23 @@ test('with a server URL the pickers show and a Test link is offered', async () =
   assert.ok(tree.includes('wss://voice.example:8770/v1/realtime'))
   p.unmount()
 })
+
+test('the settings sit in a closed section with a summary; pin, start and Heard stay outside it', async () => {
+  const host = mockHost({ capabilities: ['settings:own'], requests: requests as never, settings: { ...CONFIGURED, patience: 'patient' } })
+  const p = await mount(panel, { host })
+  await p.settled()
+  const pickers = () => p.findAll({ label: /^(Patience|Voice model|Voice|Speech-to-text model|Push to talk.*)$/ })
+  assert.equal(pickers().length, 0, 'closed by default')
+  assert.ok(p.find({ type: 'Collapsible', label: 'Settings' }), 'the section is there')
+  const summary = String(p.find({ type: 'Collapsible', label: 'Settings' })?.props.description ?? '')
+  assert.equal(summary, 'A · Patient')
+  assert.ok(p.find({ type: 'Switch', label: /^Pin/ }), 'the pin is always in view')
+  assert.ok(p.find({ type: 'Button', text: 'Stop' }))
+  assert.ok(p.find({ text: 'Heard' }))
+  await p.toggle({ type: 'Collapsible', label: 'Settings' })
+  assert.ok(pickers().length >= 4, 'opening it shows the pickers')
+  await p.select({ label: 'Patience' }, 'snappy')
+  assert.equal(host.data().settings.patience, 'snappy')
+  await p.toggle({ type: 'Collapsible', label: 'Settings' }) // the section is shared by later mounts
+  p.unmount()
+})

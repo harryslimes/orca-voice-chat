@@ -1,5 +1,5 @@
 // Pick the voice: first the TTS model (the server's backend), then a voice it offers.
-import { Box, Button, Input, Select, Switch, Text, atom, h, plugin, read, set, settings, type PanelContext } from 'orca'
+import { Box, Button, Collapsible, Input, Select, Switch, Text, atom, h, plugin, read, set, settings, type PanelContext } from 'orca'
 import { parseServerUrl } from './server'
 import type { BackendInfo, SttModel, VoiceInfo, VoiceState } from './protocol'
 
@@ -31,6 +31,8 @@ const serverUrl = atom('')
 const serverDraft = atom('')
 const serverResult = atom<{ ok: boolean; message: string } | null>(null)
 const startError = atom('')
+// The settings section: closed by default, so the panel shows what's in use day to day.
+const settingsOpen = atom(false)
 
 // Labels for the backends this server has; an unknown one shows its own name.
 const BACKEND_LABELS: Record<string, string> = {
@@ -160,6 +162,14 @@ export function setup(ctx: PanelContext): void {
   )
 }
 
+// One line under the closed section's title: what is set, without opening it.
+function settingsSummary(): string {
+  const v = read(voices).find((x) => x.id === read(current))
+  const voice = v ? v.description || v.id.split('|')[1] || v.id : ''
+  const pace = { snappy: 'Snappy', normal: 'Normal', patient: 'Patient' }[read(patience)] ?? read(patience)
+  return [voice, pace, read(push) ? 'push to talk' : ''].filter(Boolean).join(' · ')
+}
+
 export default function Panel() {
   const all = read(voices)
   const infos = read(backendInfo)
@@ -210,21 +220,18 @@ export default function Panel() {
           {read(push) ? 'Ctrl+Shift+Space: talk, then again to send · Ctrl+Alt+V: voice off' : 'Ctrl+Shift+Space: voice on/off'}
         </Text>
       </Box>
-      <Select
-        label="Patience"
-        value={read(patience)}
-        options={[
-          { value: 'snappy', label: 'Snappy: answers fast, may cut you off' },
-          { value: 'normal', label: 'Normal' },
-          { value: 'patient', label: 'Patient: waits through pauses' }
-        ]}
-        onChange={(v) => (set(patience, v), void settings.set('patience', v))}
-      />
-      <Switch
-        label="Push to talk (Ctrl+Shift+Space)"
-        checked={read(push)}
-        onChange={(v) => (set(push, v), void settings.set('turnTaking', v ? 'push' : 'auto'))}
-      />
+      <Box direction="column" gap="xs">
+        <Text weight="semibold">{read(speaking) ? 'Hearing you…' : 'Heard'}</Text>
+        <Box padding="sm" border radius="sm" background={read(heard)?.final === false ? 'muted' : 'none'}>
+          {read(heard) ? (
+            <Text>{read(heard)!.text || '…'}</Text>
+          ) : (
+            <Text muted size="sm">
+              What you say shows here as you say it.
+            </Text>
+          )}
+        </Box>
+      </Box>
       {!read(serverUrl) ? (
       <Box direction="column" gap="xs">
         <Text weight="semibold">Set up the voice server</Text>
@@ -246,66 +253,79 @@ export default function Panel() {
         ) : null}
         {read(startError) ? <Text tone="danger" size="sm">{read(startError)}</Text> : null}
       </Box>
-      ) : (
-        <>
-      <Select
-        label="Voice model"
-        value={b}
-        placeholder="Loading…"
-        options={backends.map((x) => ({ value: x, label: nameOf(x) }))}
-        onChange={(x) => {
-          set(backend, x)
-          const preferred = infos.find((i) => i.id === x)?.default_voice
-          const first = all.find((v) => v.id === preferred) ?? all.find((v) => v.backend === x)
-          if (first && backendOf(cur) !== x) void choose(first.id)
-        }}
-      />
-      <Select
-        label="Voice"
-        value={backendOf(cur) === b ? cur : ''}
-        placeholder="Pick a voice"
-        options={inBackend.map((v) => ({ value: v.id, label: v.description || v.id.split('|')[1] || v.id }))}
-        onChange={(id) => void choose(id)}
-      />
-      <Select
-        label="Speech-to-text model"
-        value={read(sttCurrent) || STT_DEFAULT}
-        options={[
-          { value: STT_DEFAULT, label: read(sttDefault) ? `Server default (${read(sttDefault)})` : 'Server default' },
-          ...read(sttModels).map((m) => ({
-            value: m.id,
-            label: `${m.description || m.id}${m.available ? '' : ' (unavailable)'}`,
-            disabled: !m.available
-          }))
-        ]}
-        onChange={(id) => void chooseStt(id)}
-      />
-      <Box direction="row" gap="sm">
-        <Text muted size="sm">{`Server: ${read(serverUrl)}`}</Text>
-        <Button size="sm" onPress={() => testServer(false)}>Test</Button>
-      </Box>
-      {read(serverResult) ? (
-        <Text tone={read(serverResult)!.ok ? 'success' : 'danger'} size="sm">{read(serverResult)!.message}</Text>
       ) : null}
-        </>
-      )}
       {read(sttError) ? <Text muted size="sm">{read(sttError)}</Text> : null}
       {read(error) ? <Text tone="danger">{read(error)}</Text> : null}
-      <Box direction="column" gap="xs">
-        <Text weight="semibold">{read(speaking) ? 'Hearing you…' : 'Heard'}</Text>
-        <Box padding="sm" border radius="sm" background={read(heard)?.final === false ? 'muted' : 'none'}>
-          {read(heard) ? (
-            <Text>{read(heard)!.text || '…'}</Text>
-          ) : (
-            <Text muted size="sm">
-              What you say shows here as you say it.
-            </Text>
-          )}
+      <Collapsible
+        title="Settings"
+        description={settingsSummary()}
+        open={read(settingsOpen)}
+        onChange={(v) => set(settingsOpen, v)}
+      >
+        <Box direction="column" gap="md">
+          <Select
+            label="Patience"
+            value={read(patience)}
+            options={[
+              { value: 'snappy', label: 'Snappy: answers fast, may cut you off' },
+              { value: 'normal', label: 'Normal' },
+              { value: 'patient', label: 'Patient: waits through pauses' }
+            ]}
+            onChange={(v) => (set(patience, v), void settings.set('patience', v))}
+          />
+          <Switch
+            label="Push to talk (Ctrl+Shift+Space)"
+            checked={read(push)}
+            onChange={(v) => (set(push, v), void settings.set('turnTaking', v ? 'push' : 'auto'))}
+          />
+          {read(serverUrl) ? (
+            <>
+              <Select
+                label="Voice model"
+                value={b}
+                placeholder="Loading…"
+                options={backends.map((x) => ({ value: x, label: nameOf(x) }))}
+                onChange={(x) => {
+                  set(backend, x)
+                  const preferred = infos.find((i) => i.id === x)?.default_voice
+                  const first = all.find((v) => v.id === preferred) ?? all.find((v) => v.backend === x)
+                  if (first && backendOf(cur) !== x) void choose(first.id)
+                }}
+              />
+              <Select
+                label="Voice"
+                value={backendOf(cur) === b ? cur : ''}
+                placeholder="Pick a voice"
+                options={inBackend.map((v) => ({ value: v.id, label: v.description || v.id.split('|')[1] || v.id }))}
+                onChange={(id) => void choose(id)}
+              />
+              <Select
+                label="Speech-to-text model"
+                value={read(sttCurrent) || STT_DEFAULT}
+                options={[
+                  { value: STT_DEFAULT, label: read(sttDefault) ? `Server default (${read(sttDefault)})` : 'Server default' },
+                  ...read(sttModels).map((m) => ({
+                    value: m.id,
+                    label: `${m.description || m.id}${m.available ? '' : ' (unavailable)'}`,
+                    disabled: !m.available
+                  }))
+                ]}
+                onChange={(id) => void chooseStt(id)}
+              />
+              <Box direction="row" gap="sm">
+                <Text muted size="sm">{`Server: ${read(serverUrl)}`}</Text>
+                <Button size="sm" onPress={() => testServer(false)}>Test</Button>
+              </Box>
+              {read(serverResult) ? (
+                <Text tone={read(serverResult)!.ok ? 'success' : 'danger'} size="sm">{read(serverResult)!.message}</Text>
+              ) : null}
+            </>
+          ) : null}
+          <Text muted size="sm">
+            A change applies straight away, even mid-conversation.
+          </Text>
         </Box>
-      </Box>
-      <Text muted size="sm">
-        A change applies straight away, even mid-conversation.
-      </Text>
+      </Collapsible>
     </Box>
   )
 }
