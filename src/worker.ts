@@ -6,7 +6,8 @@
 // It runs on the desktop, so the audio is this machine's (PipeWire).
 import type { OrcaWorkerApi } from 'orca/worker'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { shapeForSpeech, spokenPart } from './speech'
@@ -47,8 +48,11 @@ export default function activate(api: OrcaWorkerApi): void {
   orca.commands.register('voice-chat.toggle', async () => (await toggle()).message)
   orca.commands.register('voice-chat.talk', async () => talk())
   orca.panels.handle('voice.talk', async () => ({ message: await talk() }))
+  // Record the acknowledgements as soon as the plugin loads (cached on disk, so normally a no-op).
+  void prepareAcksFromSettings()
   // Patience and turn taking apply live to an open session.
   orca.settings.onDidChange(({ key }) => {
+    if (key === 'voice' || key === 'ackPhrases' || key === 'acknowledge' || key === 'serverUrl') void prepareAcksFromSettings()
     if (session && (key === 'patience' || key === 'turnTaking')) void session.applyTurnSettings()
     if (session && (key === 'acknowledge' || key === 'ackPhrases')) void session.loadAcks()
   })
@@ -66,6 +70,80 @@ export default function activate(api: OrcaWorkerApi): void {
   })
   orca.panels.handle('voice.apply', async ({ voice }) => ({ live: session?.setVoice(voice) ?? false }))
 }
+
+async function prepareAcksFromSettings(): Promise<void> {
+  if (!(await setting('acknowledge', true))) return
+  const phrases = String(await setting('ackPhrases', DEFAULT_ACKS.join('\n')))
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+  await acks.prepare(await setting('serverUrl', DEFAULT_SERVER), await setting('voice', DEFAULT_VOICE), phrases)
+}
+
+// Acknowledgement audio, recorded once per voice and phrase and kept on disk
+// (~/.cache/orca-voice-chat/acks), so neither starting voice mode nor restarting Orca re-records it.
+class AckCache {
+  private mem = new Map<string, Buffer>()
+  private readonly dir = join(homedir(), '.cache', 'orca-voice-chat', 'acks')
+  private inflight = new Map<string, Promise<void>>()
+
+  private key(voice: string, phrase: string): string {
+    return createHash('sha256').update(`${voice}\n${phrase}`).digest('hex').slice(0, 24)
+  }
+
+  has(voice: string, phrase: string): boolean {
+    return this.get(voice, phrase) !== undefined
+  }
+
+  get(voice: string, phrase: string): Buffer | undefined {
+    const k = this.key(voice, phrase)
+    const hit = this.mem.get(k)
+    if (hit) return hit
+    try {
+      const pcm = readFileSync(join(this.dir, `${k}.pcm`))
+      this.mem.set(k, pcm)
+      return pcm
+    } catch {
+      return undefined
+    }
+  }
+
+  async prepare(server: string, voice: string, phrases: readonly string[]): Promise<void> {
+    if (!server || !voice) return
+    const url = speechUrl(server)
+    for (const phrase of phrases) {
+      const k = this.key(voice, phrase)
+      if (this.has(voice, phrase)) continue
+      let job = this.inflight.get(k)
+      if (!job) {
+        job = (async () => {
+          try {
+            const res = await fetch(url, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ model: 'tts', voice, input: phrase, response_format: 'pcm' }),
+              signal: AbortSignal.timeout(20000)
+            })
+            if (!res.ok) return
+            const pcm = Buffer.from(await res.arrayBuffer())
+            if (pcm.length < 1000) return
+            mkdirSync(this.dir, { recursive: true })
+            writeFileSync(join(this.dir, `${k}.pcm`), pcm)
+            this.mem.set(k, pcm)
+          } catch {
+            /* the phrase is sent as reply text instead */
+          } finally {
+            this.inflight.delete(k)
+          }
+        })()
+        this.inflight.set(k, job)
+      }
+      await job
+    }
+  }
+}
+
+const acks = new AckCache()
 
 export function voicesUrl(realtime: string): string {
   const u = new URL(realtime)
@@ -378,6 +456,7 @@ class VoiceSession {
   ackPhrases: string[] = []
   private talking = false
   private server = ''
+  private voice = ''
 
   async start(): Promise<void> {
     setStatus('connecting')
@@ -544,47 +623,22 @@ class VoiceSession {
     if (this.acked.size > 50) this.acked.delete(this.acked.values().next().value as string)
     // Play a phrase recorded in advance, straight to the headset: the server holds a short first
     // sentence back until more text arrives, so sending it as reply text comes late.
-    const ready = this.ackPhrases.filter((p) => this.ackAudio.has(p))
+    const ready = this.ackPhrases.filter((p) => acks.has(this.voice, p))
     const phrase = pickAck(ready.length ? ready : this.ackPhrases)
-    const pcm = this.ackAudio.get(phrase)
+    const pcm = acks.get(this.voice, phrase)
     if (pcm) {
       this.player?.write(pcm)
       setStatus('speaking', this.chat?.title)
     } else if (phrase) this.replyDelta(itemId, `${phrase} `)
   }
 
-  // Record each phrase once in the current voice (POST /v1/audio/speech, PCM 24 kHz).
-  private ackAudio = new Map<string, Buffer>()
-  private ackVoice = ''
-
-  async prepareAcks(): Promise<void> {
-    const voice = await setting('voice', DEFAULT_VOICE)
-    if (voice !== this.ackVoice) {
-      this.ackAudio.clear()
-      this.ackVoice = voice
-    }
-    const url = speechUrl(this.server)
-    for (const phrase of this.ackPhrases) {
-      if (this.ackAudio.has(phrase) || this.stopped) continue
-      try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ model: 'tts', voice, input: phrase, response_format: 'pcm' }),
-          signal: AbortSignal.timeout(20000)
-        })
-        if (res.ok && this.ackVoice === voice) this.ackAudio.set(phrase, Buffer.from(await res.arrayBuffer()))
-      } catch {
-        /* falls back to sending the phrase as reply text */
-      }
-    }
-  }
 
   async loadAcks(): Promise<void> {
     const on = await setting('acknowledge', true)
     const text = await setting('ackPhrases', DEFAULT_ACKS.join('\n'))
     this.ackPhrases = on ? String(text).split('\n').map((l) => l.trim()).filter(Boolean) : []
-    if (this.server) void this.prepareAcks()
+    this.voice = await setting('voice', DEFAULT_VOICE)
+    void acks.prepare(this.server, this.voice, this.ackPhrases)
   }
 
   async applyTurnSettings(): Promise<void> {
@@ -617,7 +671,8 @@ class VoiceSession {
   }
 
   setVoice(voice: string): boolean {
-    void this.prepareAcks()
+    this.voice = voice
+    void acks.prepare(this.server, voice, this.ackPhrases)
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false
     this.send({ type: 'session.update', session: { audio: { output: { voice } } } })
     return true
