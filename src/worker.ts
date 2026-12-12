@@ -545,7 +545,7 @@ class VoiceSession {
     const voice = await setting('voice', DEFAULT_VOICE)
     const match = await setting('deviceMatch', '')
     const outputMatch = await setting('outputMatch', '')
-    const audio = createAudioBackend()
+    const audio = createAudioBackend({ log: (m) => orca.log(m) })
     this.audio = audio
     if (await setting('echoCancellation', true)) {
       try {

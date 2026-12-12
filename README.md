@@ -61,7 +61,9 @@ committed turns and failed transcriptions there were, and how many of each came 
 
 ## Requirements
 
-- Linux with PipeWire (`pw-cat`, `pactl`). macOS and Windows audio are not supported yet.
+- Linux with PipeWire (`pw-cat`, `pactl`); macOS and Windows use the bundled native audio helper
+  (`bin/<os>-<arch>/orca-voice-audio`, built from `sidecar/` by `scripts/build-sidecar.sh`), which Linux can
+  try too with `ORCA_VOICE_AUDIO_BACKEND=cpal` in Orca's environment.
 - Orca 1.4.248 or later, with plugins on. The plugin runs as a trusted worker: it uses the `orca` CLI
   (`agent list/send/read`) to reach chats.
 
