@@ -64,6 +64,9 @@ export function pickAck(phrases: readonly string[] = DEFAULT_ACKS, random: () =>
 }
 const ACK_DEADLINE_MS = 1000
 const DIAG_EVERY_MS = 30_000
+const DIDNT_CATCH = "Sorry, I didn't catch that."
+// How long after cutting a reply off a rejected turn still counts as the interruption.
+const INTERRUPT_GRACE_MS = 6000
 const DEFAULT_SERVER = 'wss://gx10-224c.taild40423.ts.net:8770/v1/realtime'
 // Sent once, in front of the first thing said after voice mode starts, so the agent knows how its
 // replies are used. Visible in the chat; kept short.
@@ -547,6 +550,9 @@ class VoiceSession {
     this.push = (await setting('turnTaking', 'auto')) === 'push'
     url.searchParams.set('patience', await setting('patience', 'patient'))
     if (this.push) url.searchParams.set('turn_detection', 'none')
+    // With our canceller running, the server's text echo filter only does harm: it dropped a real
+    // barge-in whose words happened to be in the reply being spoken.
+    if (this.aec) url.searchParams.set('aec', 'client')
     const ws = new WebSocket(url)
     await new Promise<void>((resolve, reject) => {
       const t = setTimeout(() => (ws.close(), reject(new Error(`No answer from ${url.host}`))), 10000)
@@ -665,6 +671,18 @@ class VoiceSession {
   }
 
   private acked = new Set<string>()
+  private interruptedAt = 0
+
+  // Speak a fixed phrase from the local cache (fetched once if missing), outside any reply.
+  private sayLocal(phrase: string): void {
+    const pcm = acks.get(this.voice, phrase)
+    if (pcm) return this.playAck(pcm)
+    const voice = this.voice
+    void acks.prepare(this.server, voice, [phrase]).then(() => {
+      const fresh = acks.get(voice, phrase)
+      if (fresh && !this.stopped) this.playAck(fresh)
+    })
+  }
 
   // A short phrase so the wait for the agent doesn't read as "it didn't hear me". It is spoken as
   // the start of this turn's reply; the agent's answer follows on.
@@ -708,7 +726,7 @@ class VoiceSession {
     const on = await setting('acknowledge', true)
     for (const kind of ACK_KINDS) this.ackPhrases[kind] = on ? await ackList(kind) : []
     this.voice = await setting('voice', DEFAULT_VOICE)
-    void acks.prepare(this.server, this.voice, Object.values(this.ackPhrases).flat())
+    void acks.prepare(this.server, this.voice, [...Object.values(this.ackPhrases).flat(), DIDNT_CATCH])
   }
 
   async applyTurnSettings(): Promise<void> {
@@ -803,6 +821,12 @@ class VoiceSession {
         // rather than when the fallback timer fires.
         orca.log(`turn dropped: ${ev.error?.code ?? 'unknown'}`)
         const id = String(ev.item_id)
+        // The turn that cut the reply off was then thrown away: without a word from us the user
+        // is left in silence, not knowing whether they were heard.
+        if (ev.interrupted === true || Date.now() - this.interruptedAt < INTERRUPT_GRACE_MS) {
+          this.interruptedAt = 0
+          this.sayLocal(DIDNT_CATCH)
+        }
         this.partial.delete(id)
         if (this.liveDrop) clearTimeout(this.liveDrop)
         this.liveDrop = null
@@ -812,6 +836,7 @@ class VoiceSession {
         break
       }
       case 'conversation.item.input_audio_transcription.completed':
+        this.interruptedAt = 0
         this.partial.delete(String(ev.item_id))
         // The final text replaces the live line for this turn.
         postPanel('voice.heard', {
@@ -831,6 +856,7 @@ class VoiceSession {
         if (!this.reply || this.reply.cancelled) setStatus('listening', this.chat?.title)
         break
       case 'external.reply.interrupted':
+        this.interruptedAt = Date.now()
         this.audio?.flush()
         if (this.reply && this.reply.itemId === ev.item_id) this.reply.stop()
         setStatus('listening', this.chat?.title)
