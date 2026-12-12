@@ -202,6 +202,9 @@ export type TargetDeps = {
   // The target, mode or notice changed: redraw the status bar and panel.
   changed(): void
   announce(chat: Chat): void
+  // Focus took the target to another chat. A reply still coming from the one left is no longer
+  // wanted: the person has moved on and hasn't spoken here.
+  moved(from: Chat, to: Chat): void
   log(message: string): void
 }
 
@@ -333,9 +336,11 @@ export class ChatTarget {
     }
     if (found.start) found = this.started.get(found.sessionId) ?? found
     this.notice = found.start ? startingNotice(ctx.displayName) : ''
+    const from = this.chat
     this.chat = found
     this.workspaceId = ctx.workspaceId
     this.deps.changed()
+    if (from.sessionId !== found.sessionId) this.deps.moved(from, found)
     this.pendingAnnounce = true
     this.maybeAnnounce()
   }

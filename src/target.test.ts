@@ -25,6 +25,7 @@ function harness(byWorkspace: Record<string, Chat | null>, opts: { idle?: () => 
   const announced: string[] = []
   const lookups: string[] = []
   const starts: string[] = []
+  const moves: string[] = []
   let changes = 0
   const deps: TargetDeps = {
     locate: async (ctx) => {
@@ -45,6 +46,7 @@ function harness(byWorkspace: Record<string, Chat | null>, opts: { idle?: () => 
     idle: () => (opts.idle ? opts.idle() : true),
     changed: () => void changes++,
     announce: (c) => void announced.push(c.title),
+    moved: (from, to) => void moves.push(`${from.sessionId}>${to.sessionId}`),
     log: () => undefined
   }
   const advance = async (ms: number) => {
@@ -60,7 +62,7 @@ function harness(byWorkspace: Record<string, Chat | null>, opts: { idle?: () => 
     t = until
     await flush()
   }
-  return { deps, advance, announced, lookups, starts, changes: () => changes }
+  return { deps, advance, announced, lookups, starts, moves, changes: () => changes }
 }
 
 const flush = async () => {
@@ -460,4 +462,32 @@ test('starting a chat uses one that appeared meanwhile, and refuses a terminal f
   assert.ok(!calls.some((c) => c.startsWith('agent launch')))
   agents = []
   await assert.rejects(loc.start(pending), /didn't start a chat in local: Chat is off for claude/)
+})
+
+// ------------------------------------------------ replies from a chat left behind
+
+test('moving to another chat says so, so its reply can be dropped; coming back or staying does not', async () => {
+  const h = harness({ wsB: B, wsA: A, wsEmpty: null, wsNew: NEW })
+  const target = new ChatTarget(h.deps, A, 'wsA')
+  target.focusChanged(focus('wsEmpty')) // nowhere to go: the target and its reply stay
+  await h.advance(FOCUS_DEBOUNCE_MS)
+  target.focusChanged(focus('wsA'))
+  await h.advance(FOCUS_DEBOUNCE_MS)
+  assert.deepEqual(h.moves, [])
+  target.focusChanged(focus('wsB'))
+  await h.advance(FOCUS_DEBOUNCE_MS)
+  assert.deepEqual(h.moves, ['a>b'])
+  target.focusChanged(focus('wsNew')) // a workspace with no chat yet is somewhere else too
+  await h.advance(FOCUS_DEBOUNCE_MS)
+  assert.deepEqual(h.moves, ['a>b', `b>${NEW.sessionId}`])
+  await target.resolve(await target.forTurn('t1')) // starting that chat is not a move
+  assert.deepEqual(h.moves, ['a>b', `b>${NEW.sessionId}`])
+})
+
+test('pinned: replies keep coming wherever focus goes', async () => {
+  const h = harness({ wsB: B })
+  const target = new ChatTarget(h.deps, A, 'wsA', 'pinned')
+  target.focusChanged(focus('wsB'))
+  await h.advance(FOCUS_DEBOUNCE_MS * 2)
+  assert.deepEqual(h.moves, [])
 })

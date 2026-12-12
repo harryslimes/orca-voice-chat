@@ -9,8 +9,9 @@ writes the answers; a voice server does the listening and speaking.
   It follows focus: the moment you leave a workspace its chat stops being the target, and about 0.4 s
   after you settle on another, the target moves to that workspace's newest chat. A sentence you start
   while focus is still settling waits for it and goes to the settled chat. A sentence goes to the chat
-  you were on when you started saying it, even if you click away mid-way; a reply already coming from
-  the old chat still plays. With *Announce switch* set to `voice`, "Now talking to …" is said once things
+  you were on when you started saying it, even if you click away mid-way. Once the target moves to
+  another chat, a reply still coming from the one you left is dropped (it stays in that chat, unspoken),
+  even one half-said; pinned, replies always play. With *Announce switch* set to `voice`, "Now talking to …" is said once things
   are quiet (never over a reply); by default it is silent and only the status bar and panel change. A workspace with no chat becomes the target
   all the same ("No chat open in … yet: speaking starts one"): the first thing you say there starts a Claude chat
   in it (`orca agent launch --surface chat --focus`, on the workspace's own host, paired servers included), opens

@@ -517,6 +517,8 @@ class VoiceSession {
   private hearing = false
   // The server is still sending a reply's audio; gaps between its chunks are not silence.
   private responding = false
+  // A dropped reply's speech is still arriving; it isn't played (see dropStrayReply).
+  private muted = false
   private lastStatus: Status = 'connecting'
   private lastDetail = ''
   private partial = new Map<string, string>()
@@ -575,6 +577,7 @@ class VoiceSession {
           postState()
         },
         announce: (c) => this.announce(c),
+        moved: (_from, to) => this.dropStrayReply(to),
         log: (m) => orca.log(m)
       },
       chat,
@@ -656,6 +659,20 @@ class VoiceSession {
     if (this.target) this.target.announceSwitch = v
   }
 
+  // Focus moved to another chat: a reply from the chat left behind stops, unheard or half-said.
+  // The chat keeps it; the person reads it there, or goes back and asks.
+  private dropStrayReply(to: Chat): void {
+    const r = this.reply
+    if (!r || r.cancelled || r.chat.sessionId === to.sessionId) return
+    orca.log(`focus moved to ${to.title}: dropping the reply from ${r.chat.title}`)
+    r.stop()
+    this.replyDone(r.itemId)
+    // Speech the server already made for it is still on its way: drop it until that response ends.
+    if (this.responding) this.muted = true
+    this.audio?.flush()
+    this.status('listening')
+  }
+
   // Quiet enough to say "Now talking to …" without talking over anything.
   private idle(): boolean {
     return (
@@ -735,6 +752,7 @@ class VoiceSession {
     this.talking = false
     this.hearing = false
     this.responding = false
+    this.muted = false
     this.status('connecting', 'The voice server restarted: reconnecting')
     orca.log('voice server closed the connection: reconnecting')
     const until = Date.now() + 120_000
@@ -1045,15 +1063,17 @@ class VoiceSession {
       case 'response.output_audio.delta':
       case 'response.audio.delta':
         this.responding = true
-        if (ev.delta) this.audio?.play(Buffer.from(String(ev.delta), 'base64'))
+        if (ev.delta && !this.muted) this.audio?.play(Buffer.from(String(ev.delta), 'base64'))
         break
       case 'response.done':
         this.responding = false
+        this.muted = false
         if (!this.reply || this.reply.cancelled) this.status('listening')
         break
       case 'external.reply.interrupted':
         this.interruptedAt = Date.now()
         this.responding = false
+        this.muted = false
         this.audio?.flush()
         if (this.reply && this.reply.itemId === ev.item_id) this.reply.stop()
         this.status('listening')
