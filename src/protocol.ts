@@ -1,5 +1,8 @@
 // The panel <-> worker contract.
 export type VoiceInfo = { id: string; backend: string; description: string }
+// `chat`: where the next turn goes. `mode`: follow the focused workspace or stay pinned. `notice`:
+// why the target didn't follow focus (e.g. the focused workspace has no chat).
+export type VoiceState = { on: boolean; chat: string; aec?: boolean; mode?: 'follow' | 'pinned'; notice?: string }
 export type BackendInfo = { id: string; name: string; available: boolean; default_voice: string; voices: number }
 
 declare module 'orca' {
@@ -9,10 +12,10 @@ declare module 'orca' {
     'voice.apply': { input: { voice: string }; output: { live: boolean } }
     'voice.toggle': { input: Record<string, never>; output: { on: boolean; message: string } }
     // `aec`: the session's echo canceller is running (off when the setting is off or it failed to load).
-    'voice.state': { input: Record<string, never>; output: { on: boolean; chat: string; aec?: boolean } }
+    'voice.state': { input: Record<string, never>; output: VoiceState }
   }
   interface PluginPanelEvents {
-    'voice.state': { on: boolean; chat: string; aec?: boolean }
+    'voice.state': VoiceState
     // One user turn as the server hears it: `final` false while it is still being spoken (live
     // partials, when the server sends them), true once the turn is transcribed.
     'voice.heard': { itemId: string; text: string; final: boolean; at: number }

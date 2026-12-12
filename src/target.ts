@@ -1,0 +1,261 @@
+// Which chat a voice turn goes to. Voice mode has one mic and one session, but the person moves
+// between workspaces while it is on: in "follow" mode the target is the newest chat in the focused
+// workspace, in "pinned" mode it stays put. Kept free of Orca and the CLI (both come in as deps)
+// so the timing rules below can be tested with fakes.
+
+export type Chat = { sessionId: string; title: string; envArgs: string[]; agent: string }
+export type FocusContext = { workspaceId?: string; displayName: string } | null
+export type TargetMode = 'follow' | 'pinned'
+
+export type ListedAgent = {
+  orcaSessionId?: string
+  kind: string
+  agent: string
+  state?: string
+  worktreeId?: string
+  title?: string
+  updatedAt?: number
+}
+export type WorkspaceRow = { id: string; path: string; hostId: string | null }
+
+export type LocatorDeps = {
+  listWorkspaces(): Promise<WorkspaceRow[]>
+  cli<T>(args: string[], timeoutMs?: number): Promise<T>
+  log(message: string): void
+}
+
+type HostEntry = { envArgs: string[]; path?: string }
+
+// Finds the most recently active chat of a workspace, on whichever Orca host it lives.
+export class ChatLocator {
+  constructor(
+    private readonly deps: LocatorDeps,
+    // Shared across voice sessions: finding a paired server's workspace means asking every paired
+    // server (up to 8 s), which would make each switch back to it feel broken.
+    private readonly hosts: Map<string, HostEntry> = new Map()
+  ) {}
+
+  async find(ctx: { workspaceId: string; displayName: string }): Promise<Chat | null> {
+    const cached = this.hosts.get(ctx.workspaceId)
+    if (cached) return this.pickOn(ctx, cached)
+    const workspaces = await this.deps.listWorkspaces()
+    const ws = workspaces.find((w) => w.id === ctx.workspaceId)
+    // workspace.list only knows this machine's workspaces: one open from a paired server is
+    // missing from it, so its host is unknown here. Ask the known host first, then every paired
+    // server; worktree ids carry the repo's UUID, so a match on another host is the one.
+    const hostId = ws?.hostId ?? 'local'
+    const first: HostEntry = {
+      envArgs: hostId.startsWith('runtime:') ? ['--environment', hostId.slice('runtime:'.length)] : [],
+      path: ws?.path
+    }
+    const here = await this.pickOn(ctx, first)
+    if (ws) {
+      // The host is known even when the workspace has no chat yet; remember it either way.
+      this.hosts.set(ctx.workspaceId, first)
+      return here
+    }
+    if (here) {
+      this.hosts.set(ctx.workspaceId, first)
+      return here
+    }
+    const { environments } = await this.deps.cli<{ environments: { id: string; name: string }[] }>(['environment', 'list'])
+    const found = await Promise.allSettled(
+      environments.map(async (e) => {
+        const entry: HostEntry = { envArgs: ['--environment', e.id] }
+        const chat = await this.pickOn(ctx, entry, 8000)
+        return chat ? { chat, entry } : null
+      })
+    )
+    for (const f of found)
+      if (f.status === 'fulfilled' && f.value) {
+        this.hosts.set(ctx.workspaceId, f.value.entry)
+        return f.value.chat
+      }
+    this.deps.log(`findChat: ${ctx.workspaceId} not found locally or on ${environments.map((e) => e.name).join(', ')}`)
+    return null
+  }
+
+  private async pickOn(ctx: { workspaceId: string; displayName: string }, host: HostEntry, timeoutMs?: number): Promise<Chat | null> {
+    const r = await this.deps.cli<{ agents: ListedAgent[] }>(['agent', 'list', ...host.envArgs], timeoutMs)
+    const path = host.path
+    const chats = (r.agents ?? [])
+      .filter(
+        (a) =>
+          a.kind === 'chat' &&
+          !!a.orcaSessionId &&
+          (a.worktreeId === ctx.workspaceId || (path !== undefined && !!a.worktreeId?.endsWith(`::${path}`)))
+      )
+      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    const c = chats[0]
+    return c ? { sessionId: c.orcaSessionId as string, title: c.title || ctx.displayName, envArgs: host.envArgs, agent: c.agent } : null
+  }
+}
+
+export const FOCUS_DEBOUNCE_MS = 1500
+// How often a waiting "Now talking to …" checks whether the line has gone quiet.
+export const ANNOUNCE_RETRY_MS = 500
+
+export type TargetDeps = {
+  locate(ctx: { workspaceId: string; displayName: string }): Promise<Chat | null>
+  setTimer(fn: () => void, ms: number): unknown
+  clearTimer(handle: unknown): void
+  // Nothing playing, no reply in flight, the user not speaking.
+  idle(): boolean
+  // The target, mode or notice changed: redraw the status bar and panel.
+  changed(): void
+  announce(chat: Chat): void
+  log(message: string): void
+}
+
+export class ChatTarget {
+  chat: Chat
+  mode: TargetMode
+  // Shown, never spoken: why the target didn't follow focus.
+  notice = ''
+  private workspaceId: string
+  private focused: { workspaceId: string; displayName: string } | null = null
+  private timer: unknown = null
+  private announceTimer: unknown = null
+  private pendingAnnounce = false
+  private seq = 0
+  private disposed = false
+  private latched: Chat | null = null
+  // The chat the person last knew they were talking to: a turn's, or the last announcement's.
+  // Switching back to it needs no announcement.
+  private lastKnown: string
+  private sentTo = new Map<string, Chat>()
+
+  constructor(
+    private readonly deps: TargetDeps,
+    start: Chat,
+    workspaceId: string,
+    mode: TargetMode = 'follow'
+  ) {
+    this.chat = start
+    this.workspaceId = workspaceId
+    this.lastKnown = start.sessionId
+    this.mode = mode
+  }
+
+  dispose(): void {
+    this.disposed = true
+    this.seq++
+    if (this.timer) this.deps.clearTimer(this.timer)
+    if (this.announceTimer) this.deps.clearTimer(this.announceTimer)
+    this.timer = this.announceTimer = null
+  }
+
+  // Focus moved (or its terminals changed). Debounced: flicking through workspaces on the way to
+  // one must not retarget, look up or speak for each one passed.
+  focusChanged(ctx: FocusContext): void {
+    if (this.disposed || !ctx?.workspaceId) return
+    const next = { workspaceId: ctx.workspaceId, displayName: ctx.displayName }
+    if (this.focused?.workspaceId === next.workspaceId && !this.timer) {
+      this.focused = next
+      return
+    }
+    this.focused = next
+    if (this.mode === 'pinned') return
+    if (this.timer) this.deps.clearTimer(this.timer)
+    this.timer = this.deps.setTimer(() => {
+      this.timer = null
+      void this.settle(next)
+    }, FOCUS_DEBOUNCE_MS)
+  }
+
+  private async settle(ctx: { workspaceId: string; displayName: string }): Promise<void> {
+    const seq = ++this.seq
+    if (ctx.workspaceId === this.workspaceId) {
+      // Back where the target already is: a re-lookup could hop to a sibling chat that merely
+      // updated more recently, which is not a focus change.
+      if (this.notice) {
+        this.notice = ''
+        this.deps.changed()
+      }
+      return
+    }
+    let found: Chat | null = null
+    try {
+      found = await this.deps.locate(ctx)
+    } catch (err) {
+      this.deps.log(`focus lookup failed for ${ctx.displayName}: ${err instanceof Error ? err.message : String(err)}`)
+    }
+    if (seq !== this.seq || this.disposed || this.mode === 'pinned') return
+    if (!found) {
+      this.notice = `No chat in ${ctx.displayName}, still on ${this.chat.title}`
+      this.deps.changed()
+      return
+    }
+    this.notice = ''
+    this.chat = found
+    this.workspaceId = ctx.workspaceId
+    this.deps.changed()
+    this.pendingAnnounce = true
+    this.maybeAnnounce()
+  }
+
+  // Spoken only into silence: never over a reply or the person, and not at all when the target is
+  // where they already think it is.
+  private maybeAnnounce(): void {
+    if (this.announceTimer) this.deps.clearTimer(this.announceTimer)
+    this.announceTimer = null
+    if (!this.pendingAnnounce || this.disposed) return
+    if (this.chat.sessionId === this.lastKnown) {
+      this.pendingAnnounce = false
+      return
+    }
+    if (this.latched || !this.deps.idle()) {
+      this.announceTimer = this.deps.setTimer(() => this.maybeAnnounce(), ANNOUNCE_RETRY_MS)
+      return
+    }
+    this.pendingAnnounce = false
+    this.lastKnown = this.chat.sessionId
+    this.deps.announce(this.chat)
+  }
+
+  setMode(mode: TargetMode): void {
+    if (mode === this.mode) return
+    this.mode = mode
+    this.notice = ''
+    if (mode === 'pinned') {
+      this.seq++ // a lookup still running for the old focus must not move a fresh pin
+      if (this.timer) this.deps.clearTimer(this.timer)
+      this.timer = null
+      this.deps.changed()
+      return
+    }
+    this.deps.changed()
+    // Unpinning means "go where I am now", without waiting out the debounce.
+    if (this.focused) void this.settle(this.focused)
+  }
+
+  // The user started speaking (or pressed talk): this turn goes to the chat targeted now, even if
+  // focus moves before they finish the sentence.
+  latch(): void {
+    if (!this.latched) this.latched = this.chat
+  }
+
+  // The turn was thrown away (echo, noise): the next one latches afresh.
+  unlatch(): void {
+    this.latched = null
+  }
+
+  // Where a finished turn goes. `continues` is the turn the server cancelled because the user
+  // kept talking: its rest belongs in the same chat as its start, wherever focus is now.
+  forTurn(itemId: string, continues: string | null = null): Chat {
+    const chat = (continues !== null ? this.sentTo.get(continues) : undefined) ?? this.latched ?? this.chat
+    this.latched = null
+    this.sentTo.set(itemId, chat)
+    if (this.sentTo.size > 50) this.sentTo.delete(this.sentTo.keys().next().value as string)
+    this.lastKnown = chat.sessionId
+    return chat
+  }
+}
+
+// The voice note goes in front of the first thing said to each chat: a chat switched to
+// mid-session has never seen it, and its agent would answer in screenfuls.
+export function withVoiceNote(text: string, sessionId: string, noted: Set<string>, note: string): string {
+  if (noted.has(sessionId)) return text
+  noted.add(sessionId)
+  return `${note}\n\n${text}`
+}

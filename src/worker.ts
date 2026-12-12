@@ -14,6 +14,7 @@ import { shapeForSpeech, spokenPart } from './speech'
 import type { BackendInfo, VoiceInfo } from './protocol'
 import { createAec3, createAudioBackend, type Aec3Canceller, type AudioBackend } from './audio'
 import { TurnDiagnostics } from './diagnostics'
+import { ChatLocator, ChatTarget, withVoiceNote, type Chat, type TargetMode } from './target'
 
 const RATE = 24000
 const STATUS_ID = 'voice'
@@ -63,18 +64,20 @@ export function pickAck(phrases: readonly string[] = DEFAULT_ACKS, random: () =>
   return lastAck
 }
 const ACK_DEADLINE_MS = 1000
+// A "Now talking to …" that takes longer than this to record would land on top of whatever the
+// person does next; it is skipped (and cached for next time).
+const ANNOUNCE_DEADLINE_MS = 1500
 const DIAG_EVERY_MS = 30_000
 const DIDNT_CATCH = "Sorry, I didn't catch that."
 // How long after cutting a reply off a rejected turn still counts as the interruption.
 const INTERRUPT_GRACE_MS = 6000
 const DEFAULT_SERVER = 'wss://gx10-224c.taild40423.ts.net:8770/v1/realtime'
-// Sent once, in front of the first thing said after voice mode starts, so the agent knows how its
-// replies are used. Visible in the chat; kept short.
+// Sent once per chat, in front of the first thing said to it, so the agent knows how its replies
+// are used. Visible in the chat; kept short.
 const VOICE_NOTE =
   '[Voice mode: I am talking through a headset and your replies are read aloud. Start with what I should hear: short and conversational. '
   + 'Put anything detailed (lists, code, findings) after a line containing only ---; only the part above that line is read out.]'
 
-type Chat = { sessionId: string; title: string; envArgs: string[]; agent: string }
 type ReadEntry = { kind: string; role?: string | null; text?: string }
 
 let orca: OrcaWorkerApi
@@ -85,6 +88,9 @@ export default function activate(api: OrcaWorkerApi): void {
   setStatus('off')
   orca.commands.register('voice-chat.toggle', async () => (await toggle()).message)
   orca.commands.register('voice-chat.talk', async () => talk())
+  orca.commands.register('voice-chat.pin', async () => togglePin())
+  // An event, not a poll: Orca tells us each time focus moves, so an idle session costs nothing.
+  orca.events.on('workspace.changed', ({ context }) => session?.focusChanged(context))
   orca.panels.handle('voice.talk', async () => ({ message: await talk() }))
   // Record the acknowledgements as soon as the plugin loads (cached on disk, so normally a no-op).
   void prepareAcksFromSettings()
@@ -93,6 +99,7 @@ export default function activate(api: OrcaWorkerApi): void {
     if (key === 'voice' || key.startsWith('ack') || key === 'acknowledge' || key === 'serverUrl') void prepareAcksFromSettings()
     if (session && (key === 'patience' || key === 'turnTaking')) void session.applyTurnSettings()
     if (session && (key === 'acknowledge' || key.startsWith('ack'))) void session.loadAcks()
+    if (session && key === 'targetMode') void targetMode().then((m) => session?.setMode(m))
   })
   orca.panels.handle('voice.toggle', async () => toggle())
   orca.panels.handle('voice.state', async () => voiceState())
@@ -201,8 +208,27 @@ function postPanel(event: 'voice.heard' | 'voice.hearing' | 'voice.heard.dropped
   void Promise.resolve(orca.panels.post(event, payload)).catch(() => undefined)
 }
 
-function voiceState(): { on: boolean; chat: string; aec: boolean } {
-  return { on: session !== null, chat: session?.chat?.title ?? '', aec: session?.aecOn() ?? false }
+function voiceState(): { on: boolean; chat: string; aec: boolean; mode: TargetMode; notice: string } {
+  return {
+    on: session !== null,
+    chat: session?.chat?.title ?? '',
+    aec: session?.aecOn() ?? false,
+    mode: session?.target?.mode ?? 'follow',
+    notice: session?.target?.notice ?? ''
+  }
+}
+
+async function targetMode(): Promise<TargetMode> {
+  return (await setting('targetMode', 'follow')) === 'pinned' ? 'pinned' : 'follow'
+}
+
+// The setting is the one source of truth; the session hears the change through onDidChange.
+async function togglePin(): Promise<string> {
+  const next: TargetMode = (await targetMode()) === 'pinned' ? 'follow' : 'pinned'
+  await orca.settings.set('targetMode', next)
+  const title = session?.chat?.title
+  if (next === 'pinned') return title ? `Voice pinned to ${title}` : 'Voice will stay on the chat it starts in'
+  return 'Voice follows the focused workspace'
 }
 
 function postState(): void {
@@ -262,7 +288,7 @@ function setStatus(status: Status, title = '', detail = ''): void {
   void orca.host
     .call('statusBar.update', {
       id: STATUS_ID,
-      text: title && status !== 'off' ? `${label[status]} · ${title.slice(0, 32)}` : label[status],
+      text: title && status !== 'off' ? `${label[status]} · ${title.slice(0, 48)}` : label[status],
       tone,
       icon: status === 'off' ? 'play' : 'stop',
       tooltip: detail || (status === 'off' ? 'Start voice mode in the focused workspace’s chat' : 'Stop voice mode')
@@ -308,54 +334,18 @@ async function orcaJson<T>(cli: string, args: string[], timeoutMs?: number): Pro
   return parsed.result as T
 }
 
-type ListedAgent = {
-  orcaSessionId?: string
-  kind: string
-  agent: string
-  state?: string
-  worktreeId?: string
-  title?: string
-  updatedAt?: number
-}
+// Shared by every session, so a paired server's workspace is only searched for once.
+const hostCache = new Map<string, { envArgs: string[]; path?: string }>()
 
-// The chat to talk to: the most recently active chat in the focused workspace,
-// on whichever Orca host that workspace lives.
-async function findChat(cli: string): Promise<Chat> {
-  const ctx = await orca.host.call('workspace.readContext')
-  if (!ctx?.workspaceId) throw new Error('Open a workspace with a chat first')
-  const { workspaces } = await orca.host.call('workspace.list', {})
-  const ws = workspaces.find((w) => w.id === ctx.workspaceId)
-  const path = ws?.path
-  const inWorkspace = (a: ListedAgent) =>
-    a.kind === 'chat' &&
-    !!a.orcaSessionId &&
-    (a.worktreeId === ctx.workspaceId || (path !== undefined && !!a.worktreeId?.endsWith(`::${path}`)))
-  const pick = (agents: ListedAgent[], envArgs: string[]): Chat | null => {
-    const chats = agents.filter(inWorkspace).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
-    const c = chats[0]
-    return c ? { sessionId: c.orcaSessionId as string, title: c.title || ctx.displayName, envArgs, agent: c.agent } : null
-  }
-  // workspace.list only knows this machine's workspaces: one open from a paired server (gx10)
-  // is missing from it, so its host is unknown here. Ask the known host first, then every
-  // paired server; worktree ids carry the repo's UUID, so a match on another host is the one.
-  const hostId = ws?.hostId ?? 'local'
-  const first = hostId.startsWith('runtime:') ? ['--environment', hostId.slice('runtime:'.length)] : []
-  const local = await orcaJson<{ agents: ListedAgent[] }>(cli, ['agent', 'list', ...first])
-  const here = pick(local.agents, first)
-  if (here) return here
-  if (!ws) {
-    const { environments } = await orcaJson<{ environments: { id: string; name: string }[] }>(cli, ['environment', 'list'])
-    const found = await Promise.allSettled(
-      environments.map(async (e) => {
-        const envArgs = ['--environment', e.id]
-        const r = await orcaJson<{ agents: ListedAgent[] }>(cli, ['agent', 'list', ...envArgs], 8000)
-        return pick(r.agents, envArgs)
-      })
-    )
-    for (const f of found) if (f.status === 'fulfilled' && f.value) return f.value
-    orca.log(`findChat: ${ctx.workspaceId} not found locally or on ${environments.map((e) => e.name).join(', ')}`)
-  }
-  throw new Error(`No chat in ${ctx.displayName}`)
+function locator(cli: string): ChatLocator {
+  return new ChatLocator(
+    {
+      listWorkspaces: async () => (await orca.host.call('workspace.list', {})).workspaces,
+      cli: (args, timeoutMs) => orcaJson(cli, args, timeoutMs),
+      log: (m) => orca.log(m)
+    },
+    hostCache
+  )
 }
 
 // ---------------------------------------------------------------- one reply
@@ -371,7 +361,10 @@ class ReplyTracker {
   constructor(
     private readonly s: VoiceSession,
     readonly itemId: string,
-    private readonly sentText: string
+    private readonly sentText: string,
+    // Its own chat, not the session's target: focus can move while the reply is still coming, and
+    // the reply must still be read from where the turn went.
+    readonly chat: Chat
   ) {}
 
   start(): void {
@@ -401,10 +394,10 @@ class ReplyTracker {
         'agent',
         'read',
         '--id',
-        this.s.chat!.sessionId,
+        this.chat.sessionId,
         '--limit',
         '40',
-        ...this.s.chat!.envArgs
+        ...this.chat.envArgs
       ])
       state = r.state
       entries = r.entries ?? []
@@ -460,7 +453,7 @@ class ReplyTracker {
 // ---------------------------------------------------------------- session
 
 class VoiceSession {
-  chat: Chat | null = null
+  target: ChatTarget | null = null
   cli = 'orca'
   private ws: WebSocket | null = null
   private audio: AudioBackend | null = null
@@ -474,7 +467,15 @@ class VoiceSession {
   // chat already has.
   private alreadySent: string | null = null
   private stopped = false
-  private noted = false
+  // Chats that have had VOICE_NOTE, by session id.
+  private noted = new Set<string>()
+  // The turn the server cancelled (the user kept talking): its continuation goes to the same chat.
+  private continues: string | null = null
+  private hearing = false
+  // The server is still sending a reply's audio; gaps between its chunks are not silence.
+  private responding = false
+  private lastStatus: Status = 'connecting'
+  private lastDetail = ''
   private partial = new Map<string, string>()
   private live = new LiveAudio()
   private liveKey: string | null = null
@@ -491,10 +492,36 @@ class VoiceSession {
   private server = ''
   private voice = ''
 
+  get chat(): Chat | null {
+    return this.target?.chat ?? null
+  }
+
   async start(): Promise<void> {
     setStatus('connecting')
     this.cli = cliPath(await setting('cliPath', ''))
-    this.chat = await findChat(this.cli)
+    const ctx = await orca.host.call('workspace.readContext')
+    if (!ctx?.workspaceId) throw new Error('Open a workspace with a chat first')
+    const loc = locator(this.cli)
+    const chat = await loc.find({ workspaceId: ctx.workspaceId, displayName: ctx.displayName })
+    if (!chat) throw new Error(`No chat in ${ctx.displayName}`)
+    this.target = new ChatTarget(
+      {
+        locate: (c) => loc.find(c),
+        setTimer: (fn, ms) => setTimeout(fn, ms),
+        clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+        idle: () => this.idle(),
+        changed: () => {
+          if (this.stopped) return
+          this.status(this.lastStatus, this.lastDetail)
+          postState()
+        },
+        announce: (c) => this.announce(c),
+        log: (m) => orca.log(m)
+      },
+      chat,
+      ctx.workspaceId,
+      await targetMode()
+    )
     const server = await setting('serverUrl', DEFAULT_SERVER)
     if (!server) throw new Error('Set the voice server URL in Settings → Plugins → Voice chat')
     const voice = await setting('voice', DEFAULT_VOICE)
@@ -530,10 +557,62 @@ class VoiceSession {
     await this.loadAcks()
     await this.connect()
     orca.log(
-      `voice on: chat ${this.chat.sessionId} (${this.chat.title}) mic=${input ?? 'default'} out=${output ?? 'default'} aec=${this.aec ? 'on' : 'off'}`
+      `voice on: chat ${chat.sessionId} (${chat.title}) mode=${this.target.mode} mic=${input ?? 'default'} out=${output ?? 'default'} aec=${this.aec ? 'on' : 'off'}`
     )
     this.diagTimer = setInterval(() => orca.log(this.diag.line(this.aec?.stats() ?? null)), DIAG_EVERY_MS)
-    setStatus('listening', this.chat.title)
+    this.status('listening')
+  }
+
+  // The status bar names the target; when focus moved somewhere without a chat it says the
+  // target stayed, so a turn going to the old chat is no surprise.
+  private status(status: Status, detail = ''): void {
+    this.lastStatus = status
+    this.lastDetail = detail
+    const t = this.target
+    if (!t) return setStatus(status, '', detail)
+    const title = t.chat.title.slice(0, 32)
+    const text = t.mode === 'pinned' ? `pinned · ${title}` : t.notice ? `still on ${title}` : title
+    setStatus(status, text, t.notice || detail)
+  }
+
+  focusChanged(ctx: Parameters<ChatTarget['focusChanged']>[0]): void {
+    this.target?.focusChanged(ctx)
+  }
+
+  setMode(mode: TargetMode): void {
+    this.target?.setMode(mode)
+  }
+
+  // Quiet enough to say "Now talking to …" without talking over anything.
+  private idle(): boolean {
+    return (
+      !this.stopped &&
+      !this.talking &&
+      !this.hearing &&
+      !this.responding &&
+      (this.audio?.queuedSamples() ?? 0) === 0 &&
+      (this.reply === null || this.reply.cancelled)
+    )
+  }
+
+  // Titles vary, so unlike the acks this phrase can't be recorded ahead; it is fetched on demand
+  // through the same cache and skipped if it comes too late to still be news.
+  private announce(chat: Chat): void {
+    const phrase = `Now talking to ${chat.title.slice(0, 80)}`
+    const voice = this.voice
+    const ready = acks.get(voice, phrase)
+    if (ready) return this.playIfIdle(ready)
+    const started = Date.now()
+    void acks.prepare(this.server, voice, [phrase]).then(() => {
+      const pcm = acks.get(voice, phrase)
+      if (!pcm || Date.now() - started > ANNOUNCE_DEADLINE_MS) return
+      if (this.target?.chat.sessionId !== chat.sessionId) return
+      this.playIfIdle(pcm)
+    })
+  }
+
+  private playIfIdle(pcm: Buffer): void {
+    if (this.idle()) this.audio?.play(pcm)
   }
 
   aecOn(): boolean {
@@ -577,7 +656,9 @@ class VoiceSession {
     this.endLive()
     this.serverPartials = false
     this.talking = false
-    setStatus('connecting', this.chat?.title, 'The voice server restarted: reconnecting')
+    this.hearing = false
+    this.responding = false
+    this.status('connecting', 'The voice server restarted: reconnecting')
     orca.log('voice server closed the connection: reconnecting')
     const until = Date.now() + 120_000
     let wait = 1000
@@ -587,7 +668,7 @@ class VoiceSession {
       try {
         await this.connect()
         orca.log('reconnected')
-        setStatus('listening', this.chat?.title)
+        this.status('listening')
         return
       } catch {
         wait = Math.min(wait * 2, 8000)
@@ -605,6 +686,7 @@ class VoiceSession {
       orca.log(this.diag.line(this.aec?.stats() ?? null))
     }
     this.diagTimer = null
+    this.target?.dispose()
     this.reply?.stop()
     this.endLive()
     this.audio?.stop()
@@ -713,7 +795,7 @@ class VoiceSession {
 
   private playAck(pcm: Buffer): void {
     this.audio?.play(pcm)
-    setStatus('speaking', this.chat?.title)
+    this.status('speaking')
   }
 
   // Whether the agent's reply has begun to be spoken (an acknowledgement after it is pointless).
@@ -738,7 +820,7 @@ class VoiceSession {
       type: 'session.update',
       session: { audio: { input: { turn_detection: push ? null : { type: 'server_vad', patience } } } }
     })
-    setStatus('listening', this.chat?.title, push ? 'Push to talk: Ctrl+Shift+Space to talk, again to send' : '')
+    this.status('listening', push ? 'Push to talk: Ctrl+Shift+Space to talk, again to send' : '')
   }
 
   talkPress(): string {
@@ -746,15 +828,16 @@ class VoiceSession {
       this.audio?.flush() // talking over a reply stops it
       this.send({ type: 'input_audio_buffer.clear' })
       this.talking = true
+      this.target?.latch()
       this.beginLive()
       postPanel('voice.hearing', { speaking: true })
-      setStatus('talking', this.chat?.title, 'Press Ctrl+Shift+Space again to send')
+      this.status('talking', 'Press Ctrl+Shift+Space again to send')
       return 'Talking: press again to send'
     }
     this.talking = false
     postPanel('voice.hearing', { speaking: false })
     this.send({ type: 'input_audio_buffer.commit' })
-    setStatus('sending', this.chat?.title)
+    this.status('sending')
     return 'Sent'
   }
 
@@ -767,7 +850,7 @@ class VoiceSession {
   }
 
   replyDelta(itemId: string, delta: string): void {
-    setStatus('speaking', this.chat?.title)
+    this.status('speaking')
     this.send({ type: 'external.reply.delta', item_id: itemId, delta })
   }
 
@@ -787,11 +870,14 @@ class VoiceSession {
       orca.log(`${ev.type}${ev.transcript ? `: ${ev.transcript}` : ''}`)
     switch (ev.type) {
       case 'input_audio_buffer.speech_started':
+        this.hearing = true
+        this.target?.latch()
         if (this.liveDrop) clearTimeout(this.liveDrop)
         postPanel('voice.hearing', { speaking: true })
         this.beginLive()
         break
       case 'input_audio_buffer.speech_stopped':
+        this.hearing = false
         postPanel('voice.hearing', { speaking: false })
         // Fallback for servers that drop a turn silently instead of sending
         // input_audio_transcription.failed: if no final text follows, take the live line down.
@@ -800,6 +886,9 @@ class VoiceSession {
           const key = this.liveKey
           if (!key) return
           this.endLive()
+          // A server that drops turns silently never sends `failed`: without this the latch
+          // would hold and the next turn would go to wherever this one was aimed.
+          this.target?.unlatch()
           postPanel('voice.heard.dropped', { itemId: key })
         }, 2500)
         break
@@ -828,6 +917,7 @@ class VoiceSession {
           this.sayLocal(DIDNT_CATCH)
         }
         this.partial.delete(id)
+        this.target?.unlatch()
         if (this.liveDrop) clearTimeout(this.liveDrop)
         this.liveDrop = null
         const key = this.liveKey ?? id
@@ -850,21 +940,27 @@ class VoiceSession {
         break
       case 'response.output_audio.delta':
       case 'response.audio.delta':
+        this.responding = true
         if (ev.delta) this.audio?.play(Buffer.from(String(ev.delta), 'base64'))
         break
       case 'response.done':
-        if (!this.reply || this.reply.cancelled) setStatus('listening', this.chat?.title)
+        this.responding = false
+        if (!this.reply || this.reply.cancelled) this.status('listening')
         break
       case 'external.reply.interrupted':
         this.interruptedAt = Date.now()
+        this.responding = false
         this.audio?.flush()
         if (this.reply && this.reply.itemId === ev.item_id) this.reply.stop()
-        setStatus('listening', this.chat?.title)
+        this.status('listening')
         break
       case 'external.turn.cancelled': {
         const id = String(ev.item_id)
         const prior = this.heard.get(id)
-        if (prior) this.alreadySent = prior
+        if (prior) {
+          this.alreadySent = prior
+          this.continues = id
+        }
         if (this.reply?.itemId === id) this.reply.stop()
         break
       }
@@ -883,35 +979,38 @@ class VoiceSession {
 
   private async onUserTurn(itemId: string, transcript: string): Promise<void> {
     const full = transcript.trim()
-    if (!full || !this.chat) return
+    if (!full || !this.target) return
     this.heard.set(itemId, full)
     // After cancelling a turn the user kept talking in, the server re-sends the whole utterance,
     // re-transcribed (so words can differ). The chat already has the first part: send only the
     // words past it.
     let text = full
+    let continues: string | null = null
     if (this.alreadySent !== null) {
       text = dropLeadingWords(full, wordCount(this.alreadySent))
       this.alreadySent = null
+      continues = this.continues
+      this.continues = null
     }
+    const chat = this.target.forTurn(itemId, continues)
     if (!text) return
     this.ack(itemId, text)
-    const busy = this.reply !== null && !this.reply.cancelled
+    // Steering (--now) only makes sense in the chat whose turn is running; another chat's agent
+    // may be idle, and its pending reply here is abandoned either way since the user spoke again.
+    const busy = this.reply !== null && !this.reply.cancelled && this.reply.chat.sessionId === chat.sessionId
     this.reply?.stop()
-    setStatus('sending', this.chat.title)
-    if (!this.noted) {
-      text = `${VOICE_NOTE}\n\n${text}`
-      this.noted = true
-    }
+    this.status('sending')
+    text = withVoiceNote(text, chat.sessionId, this.noted, VOICE_NOTE)
     try {
       await orcaJson(this.cli, [
         'agent',
         'send',
         '--id',
-        this.chat.sessionId,
+        chat.sessionId,
         '--text',
         text,
         ...(busy ? ['--now'] : []),
-        ...this.chat.envArgs
+        ...chat.envArgs
       ])
     } catch (err) {
       orca.log(`send failed: ${String(err)}`)
@@ -920,8 +1019,8 @@ class VoiceSession {
       return
     }
     if (this.stopped) return
-    setStatus('thinking', this.chat.title)
-    const tracker = new ReplyTracker(this, itemId, text)
+    this.status('thinking')
+    const tracker = new ReplyTracker(this, itemId, text, chat)
     this.reply = tracker
     tracker.start()
   }

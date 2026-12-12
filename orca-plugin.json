@@ -30,6 +30,10 @@
       {
         "id": "voice-chat.talk",
         "title": "Voice chat: voice key (on/off, or talk/send with push to talk)"
+      },
+      {
+        "id": "voice-chat.pin",
+        "title": "Voice chat: pin or unpin"
       }
     ],
     "keybindings": [
@@ -118,6 +122,17 @@
         "default": "auto"
       },
       {
+        "key": "targetMode",
+        "title": "Target",
+        "description": "Follow: voice talks to the newest chat in the focused workspace, switching as you move. Pinned: it stays on one chat wherever you go.",
+        "type": "string",
+        "enum": [
+          "follow",
+          "pinned"
+        ],
+        "default": "follow"
+      },
+      {
         "key": "acknowledge",
         "title": "Acknowledge",
         "description": "Say a short phrase straight after you finish, while the agent works on its reply.",
@@ -164,6 +179,11 @@
         "icon": "activity",
         "entry": "src/panel.tsx",
         "ui": "components"
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.changed"
       }
     ]
   }

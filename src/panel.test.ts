@@ -37,3 +37,20 @@ test('the panel says whether echo cancellation is running', async () => {
   assert.ok(JSON.stringify(p.tree()).includes('Echo cancellation off'))
   p.unmount()
 })
+
+test('the pin switch shows the target, flips the setting, and a stuck target says why', async () => {
+  const stuck = {
+    ...requests,
+    'voice.state': () => ({ on: true, chat: 'Test chat', mode: 'follow', notice: 'No chat in docs, still on Test chat' })
+  }
+  const host = mockHost({ capabilities: ['settings:own'], requests: stuck as never, settings: { targetMode: 'follow' } })
+  const p = await mount(panel, { host })
+  await p.settled()
+  const tree = JSON.stringify(p.tree())
+  assert.ok(tree.includes('No chat in docs, still on Test chat'), tree.slice(0, 2000))
+  assert.ok(tree.includes('Pin to Test chat'), tree.slice(0, 2000))
+  await p.toggle({ label: 'Pin to Test chat (now follows focus)' })
+  assert.equal(host.data().settings.targetMode, 'pinned')
+  assert.ok(JSON.stringify(p.tree()).includes('Pinned to Test chat'))
+  p.unmount()
+})

@@ -1,6 +1,6 @@
 // Pick the voice: first the TTS model (the server's backend), then a voice it offers.
 import { Box, Button, Select, Switch, Text, atom, h, plugin, read, set, settings, type PanelContext } from 'orca'
-import type { BackendInfo, VoiceInfo } from './protocol'
+import type { BackendInfo, VoiceInfo, VoiceState } from './protocol'
 
 const voices = atom<VoiceInfo[]>([])
 const backendInfo = atom<BackendInfo[]>([])
@@ -12,6 +12,8 @@ const error = atom('')
 const on = atom(false)
 const chat = atom('')
 const aec = atom(false)
+const pinned = atom(false)
+const notice = atom('')
 type Heard = { itemId: string; text: string; final: boolean; at: number }
 // Only the turn in progress, or the last one: the chat already keeps the history.
 const heard = atom<Heard | null>(null)
@@ -39,6 +41,14 @@ async function load(): Promise<void> {
   set(error, r.error ?? '')
 }
 
+function applyState(s: VoiceState): void {
+  set(on, s.on)
+  set(chat, s.chat)
+  set(aec, s.aec ?? false)
+  set(notice, s.notice ?? '')
+  if (s.mode) set(pinned, s.mode === 'pinned')
+}
+
 async function choose(id: string): Promise<void> {
   set(current, id)
   await settings.set('voice', id)
@@ -53,8 +63,12 @@ export function setup(ctx: PanelContext): void {
     if (key === 'patience') void settings.get('patience').then((v) => set(patience, typeof v === 'string' ? v : 'patient'))
   }))
   void load().catch((e: unknown) => set(error, e instanceof Error ? e.message : String(e)))
-  void plugin.request('voice.state', {}).then((s) => (set(on, s.on), set(chat, s.chat), set(aec, s.aec ?? false)))
-  ctx.subscriptions.push(plugin.on('voice.state', (s) => (set(on, s.on), set(chat, s.chat), set(aec, s.aec ?? false))))
+  void settings.get('targetMode').then((v) => set(pinned, v === 'pinned'))
+  ctx.subscriptions.push(settings.onDidChange(({ key }) => {
+    if (key === 'targetMode') void settings.get('targetMode').then((v) => set(pinned, v === 'pinned'))
+  }))
+  void plugin.request('voice.state', {}).then(applyState)
+  ctx.subscriptions.push(plugin.on('voice.state', applyState))
   ctx.subscriptions.push(plugin.on('voice.hearing', (h) => set(speaking, h.speaking)))
   ctx.subscriptions.push(
     plugin.on('voice.heard.dropped', (d) => {
@@ -81,11 +95,21 @@ export default function Panel() {
     <Box direction="column" gap="md" padding="md">
       <Box direction="column" gap="xs">
         <Text weight="semibold">{read(on) ? `Voice mode on · ${read(chat)}` : 'Voice mode off'}</Text>
+        {read(on) && read(notice) ? <Text tone="warning" size="sm">{read(notice)}</Text> : null}
         {read(on) ? (
           <Text muted size="sm">
             {read(aec) ? 'Echo cancellation on' : 'Echo cancellation off'}
           </Text>
         ) : null}
+        <Switch
+          label={
+            read(pinned)
+              ? read(on) ? `Pinned to ${read(chat)}` : 'Pinned to the chat voice starts in'
+              : read(on) ? `Pin to ${read(chat)} (now follows focus)` : 'Pin (now follows the focused workspace)'
+          }
+          checked={read(pinned)}
+          onChange={(v) => (set(pinned, v), void settings.set('targetMode', v ? 'pinned' : 'follow'))}
+        />
         <Button
           icon={read(on) ? 'stop' : 'play'}
           tone={read(on) ? 'danger' : 'accent'}
