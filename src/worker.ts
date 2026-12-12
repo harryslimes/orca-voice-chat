@@ -375,6 +375,7 @@ class VoiceSession {
   private push = false
   ackPhrases: string[] = []
   private talking = false
+  private server = ''
 
   async start(): Promise<void> {
     setStatus('connecting')
@@ -387,26 +388,9 @@ class VoiceSession {
     const [source, sink] = await Promise.all([pwNode('sources', match), pwNode('sinks', match)])
     this.player = new Player(sink)
 
-    const url = new URL(server)
-    url.searchParams.set('agent', 'external')
-    if (voice) url.searchParams.set('voice', voice)
-    this.push = (await setting('turnTaking', 'auto')) === 'push'
+    this.server = server
     await this.loadAcks()
-    url.searchParams.set('patience', await setting('patience', 'patient'))
-    if (this.push) url.searchParams.set('turn_detection', 'none')
-    const ws = new WebSocket(url)
-    this.ws = ws
-    await new Promise<void>((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(`No answer from ${url.host}`)), 10000)
-      ws.addEventListener('open', () => (clearTimeout(t), resolve()), { once: true })
-      ws.addEventListener('error', () => (clearTimeout(t), reject(new Error(`Can't reach ${url.host}`))), {
-        once: true
-      })
-    })
-    ws.addEventListener('message', (ev) => this.onMessage(String(ev.data)))
-    ws.addEventListener('close', () => {
-      if (!this.stopped) this.stop('error', 'The voice server closed the connection')
-    })
+    await this.connect()
 
     const args = ['--record', '--raw', '--rate', String(RATE), '--channels', '1', '--format', 's16', '--latency', '20ms']
     if (source) args.push('--target', source)
@@ -416,7 +400,8 @@ class VoiceSession {
     rec.stdout?.on('data', (chunk: Buffer) => {
       this.live.add(chunk)
       if (this.push && !this.talking) return
-      if (ws.readyState === WebSocket.OPEN)
+      const ws = this.ws
+      if (ws && ws.readyState === WebSocket.OPEN)
         ws.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: chunk.toString('base64') }))
     })
     rec.on('exit', (code) => {
@@ -424,6 +409,59 @@ class VoiceSession {
     })
     orca.log(`voice on: chat ${this.chat.sessionId} (${this.chat.title}) mic=${source ?? 'default'} out=${sink ?? 'default'}`)
     setStatus('listening', this.chat.title)
+  }
+
+  // One connection to the voice server. Settings are read fresh each time, so a reconnect also
+  // picks up any change.
+  private async connect(): Promise<void> {
+    const url = new URL(this.server)
+    url.searchParams.set('agent', 'external')
+    const voice = await setting('voice', DEFAULT_VOICE)
+    if (voice) url.searchParams.set('voice', voice)
+    this.push = (await setting('turnTaking', 'auto')) === 'push'
+    url.searchParams.set('patience', await setting('patience', 'patient'))
+    if (this.push) url.searchParams.set('turn_detection', 'none')
+    const ws = new WebSocket(url)
+    await new Promise<void>((resolve, reject) => {
+      const t = setTimeout(() => (ws.close(), reject(new Error(`No answer from ${url.host}`))), 10000)
+      ws.addEventListener('open', () => (clearTimeout(t), resolve()), { once: true })
+      ws.addEventListener('error', () => (clearTimeout(t), reject(new Error(`Can't reach ${url.host}`))), {
+        once: true
+      })
+    })
+    this.ws = ws
+    ws.addEventListener('message', (ev) => this.onMessage(String(ev.data)))
+    ws.addEventListener('close', () => {
+      if (this.ws === ws && !this.stopped) void this.reconnect()
+    })
+  }
+
+  // The server restarts now and then (a deploy). Keep the session: retry for up to two minutes,
+  // then give up. A reply that was being spoken is lost; the chat still has it.
+  private async reconnect(): Promise<void> {
+    this.ws = null
+    this.reply?.stop()
+    this.player?.flush()
+    this.endLive()
+    this.serverPartials = false
+    this.talking = false
+    setStatus('connecting', this.chat?.title, 'The voice server restarted: reconnecting')
+    orca.log('voice server closed the connection: reconnecting')
+    const until = Date.now() + 120_000
+    let wait = 1000
+    while (!this.stopped && Date.now() < until) {
+      await new Promise((r) => setTimeout(r, wait))
+      if (this.stopped) return
+      try {
+        await this.connect()
+        orca.log('reconnected')
+        setStatus('listening', this.chat?.title)
+        return
+      } catch {
+        wait = Math.min(wait * 2, 8000)
+      }
+    }
+    if (!this.stopped) this.stop('error', "The voice server didn't come back within two minutes")
   }
 
   stop(why: 'stopped' | 'error', detail = ''): void {
