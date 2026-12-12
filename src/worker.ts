@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
-import { shapeForSpeech, spokenPart } from './speech'
+import { findAnchor, newSpeech, SpokenLedger, type ReadEntry } from './reply'
 import type { BackendInfo, VoiceInfo } from './protocol'
 import { createAec3, createAudioBackend, type Aec3Canceller, type AudioBackend } from './audio'
 import { TurnDiagnostics } from './diagnostics'
@@ -78,7 +78,8 @@ const VOICE_NOTE =
   '[Voice mode: I am talking through a headset and your replies are read aloud. Start with what I should hear: short and conversational. '
   + 'Put anything detailed (lists, code, findings) after a line containing only ---; only the part above that line is read out.]'
 
-type ReadEntry = { kind: string; role?: string | null; text?: string }
+// Shared by every reply and every session: see reply.ts for why progress is not per reply.
+const ledger = new SpokenLedger()
 
 let orca: OrcaWorkerApi
 let session: VoiceSession | null = null
@@ -357,7 +358,7 @@ function locator(cli: string): ChatLocator {
 
 class ReplyTracker {
   cancelled = false
-  private spoken = new Map<number, number>()
+  private touched = new Set<string>()
   private sawUser = false
   private timer: ReturnType<typeof setTimeout> | null = null
   private ackTimer: ReturnType<typeof setTimeout> | null = null
@@ -377,10 +378,13 @@ class ReplyTracker {
   }
 
   hasSpoken(): boolean {
-    return this.spoken.size > 0
+    return this.touched.size > 0
   }
 
+  // Interrupted, or talked over by a new turn: what this reply had started is not picked up again
+  // by a later reply, even one that lands on the same messages.
   stop(): void {
+    ledger.close(this.touched)
     this.cancelled = true
     if (this.timer) clearTimeout(this.timer)
     if (this.ackTimer) clearTimeout(this.ackTimer)
@@ -410,40 +414,12 @@ class ReplyTracker {
       orca.log(`read failed: ${String(err)}`)
     }
     if (this.cancelled) return
-    // Our message is the last user message with this text; the reply is what follows it.
-    let at = -1
-    for (let i = entries.length - 1; i >= 0; i--) {
-      const e = entries[i]
-      if (e.kind === 'message' && e.role === 'user' && (e.text ?? '').trim() === this.sentText.trim()) {
-        at = i
-        break
-      }
-    }
-    // Orca may store the message slightly differently (whitespace, a steer marker): after a few
-    // seconds, settle for the newest user message.
-    if (at < 0 && Date.now() - this.startedAt > 5000) {
-      for (let i = entries.length - 1; i >= 0; i--) {
-        if (entries[i].kind === 'message' && entries[i].role === 'user') {
-          at = i
-          break
-        }
-      }
-    }
+    // Our message is the last user message with this text. Orca may store it slightly differently
+    // (whitespace, a steer marker): after a few seconds, settle for the newest user message.
+    const at = findAnchor(entries, this.sentText, Date.now() - this.startedAt > 5000)
     if (at >= 0) {
       this.sawUser = true
-      for (let i = at + 1; i < entries.length; i++) {
-        const e = entries[i]
-        if (e.kind !== 'message' || e.role !== 'assistant' || !e.text) continue
-        const rel = i - at
-        const done = this.spoken.get(rel) ?? 0
-        // Only the part above a `---` line is for hearing; the rest stays in the chat.
-        const say = spokenPart(e.text)
-        if (say.length > done) {
-          this.spoken.set(rel, say.length)
-          const piece = shapeForSpeech(say.slice(done))
-          if (piece) this.s.replyDelta(this.itemId, `${piece} `)
-        }
-      }
+      for (const piece of newSpeech(entries, at, this.chat.sessionId, ledger, this.touched)) this.s.replyDelta(this.itemId, `${piece} `)
     }
     const finished = this.sawUser && state !== undefined && state !== 'working'
     if (finished || Date.now() - this.startedAt > REPLY_TIMEOUT_MS) {
