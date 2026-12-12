@@ -114,3 +114,14 @@ test('the mic dying ends the session once; stop() is quiet and kills both', asyn
   assert.equal(b.out().length, 1, 'nothing respawns after stop')
   assert.equal(b.clock.active(), 0)
 })
+
+test('a separate output match picks the speaker; the mic keeps the main match', async () => {
+  const { spawn, procs } = fakeSpawn()
+  const resolve = async (kind: 'sources' | 'sinks', match: string) => (match ? `${kind}-${match}` : null)
+  const backend = new PwCatBackend({ clock: new FakeClock(), spawn, resolve })
+  const devices = await backend.start({ rate: RATE, device: 'USB Mic', outputDevice: 'hdmi' })
+  assert.deepEqual(devices, { input: 'sources-USB Mic', output: 'sinks-hdmi' })
+  backend.play(Buffer.alloc(FRAME * 4))
+  assert.ok(procs.find((p) => p.direction === 'playback')!.args.join(' ').includes('--target sinks-hdmi'))
+  backend.stop()
+})

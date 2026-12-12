@@ -1,0 +1,10 @@
+{
+  "name": "voice-chat",
+  "private": true,
+  "scripts": {
+    "vendor": "node scripts/vendor-aec.mjs"
+  },
+  "dependencies": {
+    "@ai-ecoverse/wasm-webrtc-audio-processing": "2.1.0-2"
+  }
+}

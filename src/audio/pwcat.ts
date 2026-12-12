@@ -100,10 +100,13 @@ export class PwCatBackend implements AudioBackend {
     return this.events.on(event, cb)
   }
 
-  async start({ rate, device, aec }: AudioStartOptions): Promise<AudioDevices> {
+  async start({ rate, device, outputDevice, aec }: AudioStartOptions): Promise<AudioDevices> {
     this.rate = rate
     this.aec = aec
-    const [source, sink] = await Promise.all([this.resolve('sources', device), this.resolve('sinks', device)])
+    const [source, sink] = await Promise.all([
+      this.resolve('sources', device),
+      this.resolve('sinks', outputDevice || device)
+    ])
     this.sink = sink
     // Stopped while looking up the devices: don't open a mic nobody will close.
     if (this.stopped) return { input: source, output: sink }

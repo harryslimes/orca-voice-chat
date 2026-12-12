@@ -8,10 +8,11 @@ declare module 'orca' {
     'voice.talk': { input: Record<string, never>; output: { message: string } }
     'voice.apply': { input: { voice: string }; output: { live: boolean } }
     'voice.toggle': { input: Record<string, never>; output: { on: boolean; message: string } }
-    'voice.state': { input: Record<string, never>; output: { on: boolean; chat: string } }
+    // `aec`: the session's echo canceller is running (off when the setting is off or it failed to load).
+    'voice.state': { input: Record<string, never>; output: { on: boolean; chat: string; aec?: boolean } }
   }
   interface PluginPanelEvents {
-    'voice.state': { on: boolean; chat: string }
+    'voice.state': { on: boolean; chat: string; aec?: boolean }
     // One user turn as the server hears it: `final` false while it is still being spoken (live
     // partials, when the server sends them), true once the turn is transcribed.
     'voice.heard': { itemId: string; text: string; final: boolean; at: number }

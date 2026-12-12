@@ -12,7 +12,8 @@ import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { shapeForSpeech, spokenPart } from './speech'
 import type { BackendInfo, VoiceInfo } from './protocol'
-import { createAudioBackend, type AudioBackend } from './audio'
+import { createAec3, createAudioBackend, type Aec3Canceller, type AudioBackend } from './audio'
+import { TurnDiagnostics } from './diagnostics'
 
 const RATE = 24000
 const STATUS_ID = 'voice'
@@ -62,6 +63,7 @@ export function pickAck(phrases: readonly string[] = DEFAULT_ACKS, random: () =>
   return lastAck
 }
 const ACK_DEADLINE_MS = 1000
+const DIAG_EVERY_MS = 30_000
 const DEFAULT_SERVER = 'wss://gx10-224c.taild40423.ts.net:8770/v1/realtime'
 // Sent once, in front of the first thing said after voice mode starts, so the agent knows how its
 // replies are used. Visible in the chat; kept short.
@@ -90,7 +92,7 @@ export default function activate(api: OrcaWorkerApi): void {
     if (session && (key === 'acknowledge' || key.startsWith('ack'))) void session.loadAcks()
   })
   orca.panels.handle('voice.toggle', async () => toggle())
-  orca.panels.handle('voice.state', async () => ({ on: session !== null, chat: session?.chat?.title ?? '' }))
+  orca.panels.handle('voice.state', async () => voiceState())
   orca.panels.handle('voices.list', async () => {
     const current = await setting('voice', DEFAULT_VOICE)
     try {
@@ -196,10 +198,12 @@ function postPanel(event: 'voice.heard' | 'voice.hearing' | 'voice.heard.dropped
   void Promise.resolve(orca.panels.post(event, payload)).catch(() => undefined)
 }
 
+function voiceState(): { on: boolean; chat: string; aec: boolean } {
+  return { on: session !== null, chat: session?.chat?.title ?? '', aec: session?.aecOn() ?? false }
+}
+
 function postState(): void {
-  void Promise.resolve(
-    orca.panels.post('voice.state', { on: session !== null, chat: session?.chat?.title ?? '' })
-  ).catch(() => undefined)
+  void Promise.resolve(orca.panels.post('voice.state', voiceState())).catch(() => undefined)
 }
 
 // Push to talk: the first press starts a turn, the next sends it. Starts voice mode if it is off.
@@ -457,6 +461,9 @@ class VoiceSession {
   cli = 'orca'
   private ws: WebSocket | null = null
   private audio: AudioBackend | null = null
+  private aec: Aec3Canceller | null = null
+  private diag = new TurnDiagnostics()
+  private diagTimer: ReturnType<typeof setInterval> | null = null
   private reply: ReplyTracker | null = null
   // The server's full transcript per turn, recorded the moment it arrives (before the slow send).
   private heard = new Map<string, string>()
@@ -489,9 +496,19 @@ class VoiceSession {
     if (!server) throw new Error('Set the voice server URL in Settings → Plugins → Voice chat')
     const voice = await setting('voice', DEFAULT_VOICE)
     const match = await setting('deviceMatch', '')
+    const outputMatch = await setting('outputMatch', '')
     const audio = createAudioBackend()
     this.audio = audio
+    if (await setting('echoCancellation', true)) {
+      try {
+        this.aec = await createAec3({ inputRate: RATE })
+      } catch (err) {
+        // Voice still works without it, as it did before there was one; say why in the log.
+        orca.log(`echo cancellation unavailable: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
     this.transcribeUrl = transcriptionsUrl(server)
+    audio.on('played', () => this.diag.played())
     audio.on('mic', (frame) => {
       this.live.add(frame)
       if (this.push && !this.talking) return
@@ -504,13 +521,20 @@ class VoiceSession {
     })
     // Before connecting, so the speaker side exists by the time the server can send audio; mic
     // frames that arrive before the socket is open are dropped by the handler above.
-    const { input, output } = await audio.start({ rate: RATE, device: match })
+    const { input, output } = await audio.start({ rate: RATE, device: match, outputDevice: outputMatch, aec: this.aec ?? undefined })
 
     this.server = server
     await this.loadAcks()
     await this.connect()
-    orca.log(`voice on: chat ${this.chat.sessionId} (${this.chat.title}) mic=${input ?? 'default'} out=${output ?? 'default'}`)
+    orca.log(
+      `voice on: chat ${this.chat.sessionId} (${this.chat.title}) mic=${input ?? 'default'} out=${output ?? 'default'} aec=${this.aec ? 'on' : 'off'}`
+    )
+    this.diagTimer = setInterval(() => orca.log(this.diag.line(this.aec?.stats() ?? null)), DIAG_EVERY_MS)
     setStatus('listening', this.chat.title)
+  }
+
+  aecOn(): boolean {
+    return this.aec !== null
   }
 
   // One connection to the voice server. Settings are read fresh each time, so a reconnect also
@@ -570,9 +594,16 @@ class VoiceSession {
     if (this.stopped) return
     this.stopped = true
     orca.log(`voice off (${why})`)
+    if (this.diagTimer) {
+      clearInterval(this.diagTimer)
+      orca.log(this.diag.line(this.aec?.stats() ?? null))
+    }
+    this.diagTimer = null
     this.reply?.stop()
     this.endLive()
     this.audio?.stop()
+    // The backend closes it once started; this covers a stop before audio.start was reached.
+    this.aec?.close()
     try {
       this.ws?.close()
     } catch {
@@ -733,6 +764,7 @@ class VoiceSession {
     } catch {
       return
     }
+    this.diag.event(ev)
     if (ev.type === 'input_audio_buffer.speech_started' || ev.type === 'conversation.item.input_audio_transcription.completed')
       orca.log(`${ev.type}${ev.transcript ? `: ${ev.transcript}` : ''}`)
     switch (ev.type) {

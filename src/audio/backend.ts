@@ -11,7 +11,8 @@ export type AudioDevices = { input: string | null; output: string | null }
 //
 // Render frames arrive *before* they are heard (by the write-ahead plus the device's latency),
 // never after: an AEC can delay a reference it got early, but can't cancel echo whose reference
-// it hasn't seen yet. Gaps between replies send nothing; `at` jumps forward across them.
+// it hasn't seen yet. Gaps between replies send nothing; `at` jumps forward across them, so a
+// canceller that pairs the streams by sample count has to fill the gaps itself (aec3.ts does).
 export interface EchoCanceller {
   render(frame: Buffer, at: number): void
   capture(frame: Buffer, at: number): Buffer
@@ -22,6 +23,9 @@ export type AudioStartOptions = {
   rate: number
   // Part of the device name to match (both directions); empty for the system defaults.
   device: string
+  // Part of the playback device's name, when it isn't the mic's (a room mic with the TV as the
+  // speaker); empty or absent means `device`.
+  outputDevice?: string
   aec?: EchoCanceller
 }
 

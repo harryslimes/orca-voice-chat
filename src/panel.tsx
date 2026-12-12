@@ -11,6 +11,7 @@ const backend = atom('')
 const error = atom('')
 const on = atom(false)
 const chat = atom('')
+const aec = atom(false)
 type Heard = { itemId: string; text: string; final: boolean; at: number }
 // Only the turn in progress, or the last one: the chat already keeps the history.
 const heard = atom<Heard | null>(null)
@@ -52,8 +53,8 @@ export function setup(ctx: PanelContext): void {
     if (key === 'patience') void settings.get('patience').then((v) => set(patience, typeof v === 'string' ? v : 'patient'))
   }))
   void load().catch((e: unknown) => set(error, e instanceof Error ? e.message : String(e)))
-  void plugin.request('voice.state', {}).then((s) => (set(on, s.on), set(chat, s.chat)))
-  ctx.subscriptions.push(plugin.on('voice.state', (s) => (set(on, s.on), set(chat, s.chat))))
+  void plugin.request('voice.state', {}).then((s) => (set(on, s.on), set(chat, s.chat), set(aec, s.aec ?? false)))
+  ctx.subscriptions.push(plugin.on('voice.state', (s) => (set(on, s.on), set(chat, s.chat), set(aec, s.aec ?? false))))
   ctx.subscriptions.push(plugin.on('voice.hearing', (h) => set(speaking, h.speaking)))
   ctx.subscriptions.push(
     plugin.on('voice.heard.dropped', (d) => {
@@ -80,6 +81,11 @@ export default function Panel() {
     <Box direction="column" gap="md" padding="md">
       <Box direction="column" gap="xs">
         <Text weight="semibold">{read(on) ? `Voice mode on · ${read(chat)}` : 'Voice mode off'}</Text>
+        {read(on) ? (
+          <Text muted size="sm">
+            {read(aec) ? 'Echo cancellation on' : 'Echo cancellation off'}
+          </Text>
+        ) : null}
         <Button
           icon={read(on) ? 'stop' : 'play'}
           tone={read(on) ? 'danger' : 'accent'}

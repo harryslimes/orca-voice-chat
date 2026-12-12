@@ -69,9 +69,23 @@
       {
         "key": "deviceMatch",
         "title": "Audio device",
-        "description": "Part of the headset's PipeWire name (e.g. Arctis); empty for the system default mic and speaker.",
+        "description": "Part of the mic's PipeWire name (e.g. Arctis); also used for the speaker unless Output device is set. Empty for the system default.",
         "type": "string",
         "default": "Arctis"
+      },
+      {
+        "key": "outputMatch",
+        "title": "Output device",
+        "description": "Part of the playback device's PipeWire name (e.g. hdmi); empty for the same as Audio device.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "echoCancellation",
+        "title": "Echo cancellation",
+        "description": "Cancels the agent's voice leaking into the mic from speakers. Applies the next time voice mode starts.",
+        "type": "boolean",
+        "default": true
       },
       {
         "key": "cliPath",

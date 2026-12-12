@@ -26,3 +26,14 @@ test('a live line the server drops goes back to the last real turn', async () =>
   assert.ok(tree.includes('first turn') && !tree.includes('echo of the reply'), tree.slice(0, 1500))
   p.unmount()
 })
+
+test('the panel says whether echo cancellation is running', async () => {
+  const withAec = { ...requests, 'voice.state': () => ({ on: true, chat: 'Test chat', aec: true }) }
+  const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: withAec as never }) })
+  await p.settled()
+  assert.ok(JSON.stringify(p.tree()).includes('Echo cancellation on'))
+  await p.post('voice.state', { on: true, chat: 'Test chat', aec: false })
+  await p.settled()
+  assert.ok(JSON.stringify(p.tree()).includes('Echo cancellation off'))
+  p.unmount()
+})
