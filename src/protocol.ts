@@ -11,6 +11,9 @@ export type VoiceState = {
   notice?: string
   stt?: string
   sttNotice?: string
+  // A reply's speech is kept to play again; `replaying` while it plays.
+  canReplay?: boolean
+  replaying?: boolean
 }
 export type SttModel = { id: string; description: string; available: boolean }
 export type BackendInfo = { id: string; name: string; available: boolean; default_voice: string; voices: number }
@@ -25,6 +28,8 @@ declare module 'orca' {
     'server.test': { input: Record<string, never>; output: { ok: boolean; message: string } }
     'voice.talk': { input: Record<string, never>; output: { message: string } }
     'voice.apply': { input: { voice: string }; output: { live: boolean } }
+    // Plays the last reply's speech again, or stops a replay that is playing.
+    'voice.replay': { input: Record<string, never>; output: { message: string } }
     'voice.toggle': { input: Record<string, never>; output: { on: boolean; message: string } }
     // `aec`: the session's echo canceller is running (off when the setting is off or it failed to load).
     'voice.state': { input: Record<string, never>; output: VoiceState }

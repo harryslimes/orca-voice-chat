@@ -16,6 +16,7 @@ import { parseSttModels, sttErrorNotice, sttModelInUse } from './stt'
 import { createAec3, createAudioBackend, type Aec3Canceller, type AudioBackend } from './audio'
 import { formatServerTest, formatServerTestError, serverSetupError } from './server'
 import { TurnDiagnostics } from './diagnostics'
+import { ReplyRecorder } from './replay'
 import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
 
 const RATE = 24000
@@ -110,6 +111,7 @@ export default function activate(api: OrcaWorkerApi): void {
   })
   orca.panels.handle('voice.toggle', async () => toggle())
   orca.panels.handle('voice.state', async () => voiceState())
+  orca.panels.handle('voice.replay', async () => ({ message: session ? session.replay() : 'Voice is off' }))
   orca.panels.handle('voices.list', async () => {
     const current = await setting('voice', DEFAULT_VOICE)
     if (!(await setting('serverUrl', DEFAULT_SERVER))) return { voices: [], backends: [], current }
@@ -256,7 +258,9 @@ function voiceState(): VoiceState & { aec: boolean; mode: TargetMode; notice: st
     mode: session?.target?.mode ?? 'follow',
     notice: session?.target?.notice ?? '',
     stt: session?.sttInUse ?? '',
-    sttNotice: session?.sttNotice ?? ''
+    sttNotice: session?.sttNotice ?? '',
+    canReplay: session?.canReplay() ?? false,
+    replaying: session?.replaying() ?? false
   }
 }
 
@@ -519,6 +523,12 @@ class VoiceSession {
   private responding = false
   // A dropped reply's speech is still arriving; it isn't played (see dropStrayReply).
   private muted = false
+  // The last reply's speech, for the panel's Replay button.
+  private recorder = new ReplyRecorder()
+  // While a replay plays the mic isn't sent: the server isn't speaking, so it would take the
+  // replay's leftover echo for the user talking.
+  private replayUntil = 0
+  private replayTimer: ReturnType<typeof setTimeout> | null = null
   private lastStatus: Status = 'connecting'
   private lastDetail = ''
   private partial = new Map<string, string>()
@@ -606,6 +616,7 @@ class VoiceSession {
     audio.on('mic', (frame) => {
       this.live.add(frame)
       if (this.push && !this.talking) return
+      if (this.replaying()) return
       const ws = this.ws
       if (ws && ws.readyState === WebSocket.OPEN)
         ws.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: frame.toString('base64') }))
@@ -669,8 +680,48 @@ class VoiceSession {
     this.replyDone(r.itemId)
     // Speech the server already made for it is still on its way: drop it until that response ends.
     if (this.responding) this.muted = true
+    this.recorder.discard()
     this.audio?.flush()
     this.status('listening')
+  }
+
+  canReplay(): boolean {
+    return this.recorder.latest() !== null
+  }
+
+  replaying(): boolean {
+    return this.replayUntil > Date.now()
+  }
+
+  // Plays the last reply again, from the start; pressed again while it plays, stops it.
+  replay(): string {
+    if (this.replaying()) {
+      this.endReplay()
+      return 'Replay stopped'
+    }
+    const pcm = this.recorder.latest()
+    if (!pcm || !this.audio) return 'No reply to replay yet'
+    this.reply?.stop()
+    this.audio.flush()
+    this.audio.play(pcm)
+    const ms = (pcm.length / 2 / RATE) * 1000 + 300
+    this.replayUntil = Date.now() + ms
+    if (this.replayTimer) clearTimeout(this.replayTimer)
+    this.replayTimer = setTimeout(() => this.endReplay(false), ms)
+    this.status('speaking', 'Replaying the last reply')
+    postState()
+    return 'Replaying the last reply'
+  }
+
+  private endReplay(flush = true): void {
+    if (this.replayTimer) clearTimeout(this.replayTimer)
+    this.replayTimer = null
+    this.replayUntil = 0
+    if (flush) this.audio?.flush()
+    if (!this.stopped) {
+      this.status('listening')
+      postState()
+    }
   }
 
   // Quiet enough to say "Now talking to …" without talking over anything.
@@ -782,6 +833,7 @@ class VoiceSession {
     }
     this.diagTimer = null
     this.target?.dispose()
+    if (this.replayTimer) clearTimeout(this.replayTimer)
     this.reply?.stop()
     this.endLive()
     this.audio?.stop()
@@ -1063,9 +1115,17 @@ class VoiceSession {
       case 'response.output_audio.delta':
       case 'response.audio.delta':
         this.responding = true
-        if (ev.delta && !this.muted) this.audio?.play(Buffer.from(String(ev.delta), 'base64'))
+        if (ev.delta && !this.muted) {
+          const pcm = Buffer.from(String(ev.delta), 'base64')
+          if (this.replaying()) this.endReplay()
+          this.recorder.add(pcm)
+          this.audio?.play(pcm)
+        }
         break
       case 'response.done':
+        if (this.muted) this.recorder.discard()
+        else this.recorder.done()
+        postState()
         this.responding = false
         this.muted = false
         if (!this.reply || this.reply.cancelled) this.status('listening')

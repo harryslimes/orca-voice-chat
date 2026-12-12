@@ -15,6 +15,8 @@ const chat = atom('')
 const aec = atom(false)
 const pinned = atom(false)
 const notice = atom('')
+const canReplay = atom(false)
+const replaying = atom(false)
 const sttModels = atom<SttModel[]>([])
 const sttDefault = atom('')
 const sttCurrent = atom('')
@@ -83,6 +85,8 @@ function applyState(s: VoiceState): void {
   set(chat, s.chat)
   set(aec, s.aec ?? false)
   set(notice, s.notice ?? '')
+  set(canReplay, s.canReplay ?? false)
+  set(replaying, s.replaying ?? false)
   set(sttInUse, s.stt ?? '')
   set(sttNotice, s.sttNotice ?? '')
   if (s.mode) set(pinned, s.mode === 'pinned')
@@ -214,6 +218,11 @@ export default function Panel() {
         {read(push) && read(on) ? (
           <Button icon="activity" onPress={() => plugin.request('voice.talk', {})}>
             {read(speaking) ? 'Send' : 'Talk'}
+          </Button>
+        ) : null}
+        {read(on) && read(canReplay) ? (
+          <Button icon={read(replaying) ? 'stop' : 'play'} onPress={() => plugin.request('voice.replay', {})}>
+            {read(replaying) ? 'Stop replay' : 'Replay last reply'}
           </Button>
         ) : null}
         <Text muted size="sm">

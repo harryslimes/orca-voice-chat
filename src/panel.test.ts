@@ -131,3 +131,23 @@ test('the settings sit in a closed section with a summary; pin, start and Heard 
   await p.toggle({ type: 'Collapsible', label: 'Settings' }) // the section is shared by later mounts
   p.unmount()
 })
+
+test('a Replay button shows once there is a reply to replay, and asks the worker to play it', async () => {
+  let replays = 0
+  const withReplay = {
+    ...requests,
+    'voice.state': () => ({ on: true, chat: 'Test chat', canReplay: false }),
+    'voice.replay': () => (replays++, { message: 'Replaying the last reply' })
+  }
+  const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: withReplay as never, settings: CONFIGURED }) })
+  await p.settled()
+  assert.equal(p.find({ type: 'Button', text: 'Replay last reply' }), null, 'nothing to replay yet')
+  await p.post('voice.state', { on: true, chat: 'Test chat', canReplay: true })
+  await p.settled()
+  await p.press({ type: 'Button', text: 'Replay last reply' })
+  assert.equal(replays, 1)
+  await p.post('voice.state', { on: true, chat: 'Test chat', canReplay: true, replaying: true })
+  await p.settled()
+  assert.ok(p.find({ type: 'Button', text: 'Stop replay' }))
+  p.unmount()
+})
