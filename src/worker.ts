@@ -290,7 +290,7 @@ class VoiceSession {
     this.chat = await findChat(this.cli)
     const server = await setting('serverUrl', '')
     if (!server) throw new Error('Set the voice server URL in Settings → Plugins → Voice chat')
-    const voice = await setting('voice', '')
+    const voice = await setting('voice', 'omnivoice|clone:samantha_02')
     const match = await setting('deviceMatch', '')
     const [source, sink] = await Promise.all([pwNode('sources', match), pwNode('sinks', match)])
     this.player = new Player(sink)
