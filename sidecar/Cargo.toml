@@ -1,0 +1,23 @@
+[package]
+name = "orca-voice-audio"
+version = "0.1.0"
+edition = "2021"
+description = "Device I/O for the Orca voice-chat plugin: mic capture and speaker playback over a framed stdin/stdout protocol"
+license = "MIT"
+publish = false
+
+[dependencies]
+cpal = "0.18"
+
+# PulseAudio (which PipeWire also serves) gives the device names people know ("Arctis",
+# "HDMI"), where ALSA alone lists "hw:CARD=…" ids. The crate speaks the protocol in pure Rust,
+# so it adds no system library on top of the libasound that cpal links anyway.
+[target.'cfg(target_os = "linux")'.dependencies]
+cpal = { version = "0.18", features = ["pulseaudio"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
