@@ -2,12 +2,25 @@
 export type VoiceInfo = { id: string; backend: string; description: string }
 // `chat`: where the next turn goes. `mode`: follow the focused workspace or stay pinned. `notice`:
 // why the target didn't follow focus (e.g. the focused workspace has no chat).
-export type VoiceState = { on: boolean; chat: string; aec?: boolean; mode?: 'follow' | 'pinned'; notice?: string }
+// `stt`: the speech-to-text model the server reports it is using; `sttNotice`: why a requested one is not.
+export type VoiceState = {
+  on: boolean
+  chat: string
+  aec?: boolean
+  mode?: 'follow' | 'pinned'
+  notice?: string
+  stt?: string
+  sttNotice?: string
+}
+export type SttModel = { id: string; description: string; available: boolean }
 export type BackendInfo = { id: string; name: string; available: boolean; default_voice: string; voices: number }
 
 declare module 'orca' {
   interface PluginRequests {
     'voices.list': { input: Record<string, never>; output: { voices: VoiceInfo[]; backends: BackendInfo[]; current: string; error?: string } }
+    // `current` is the setting ('' = the server's default); `default` the id the server would use then.
+    'stt.list': { input: Record<string, never>; output: { models: SttModel[]; default: string; current: string; error?: string } }
+    'stt.apply': { input: { model: string }; output: { live: boolean } }
     'voice.talk': { input: Record<string, never>; output: { message: string } }
     'voice.apply': { input: { voice: string }; output: { live: boolean } }
     'voice.toggle': { input: Record<string, never>; output: { on: boolean; message: string } }

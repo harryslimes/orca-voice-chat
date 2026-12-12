@@ -71,6 +71,13 @@
         "default": ""
       },
       {
+        "key": "sttModel",
+        "title": "Speech-to-text model",
+        "description": "A model id from the server's /v1/audio/transcription-models; empty for its default.",
+        "type": "string",
+        "default": ""
+      },
+      {
         "key": "deviceMatch",
         "title": "Audio device",
         "description": "Part of the mic's PipeWire name (e.g. Arctis); also used for the speaker unless Output device is set. Empty for the system default.",

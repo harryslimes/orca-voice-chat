@@ -21,7 +21,7 @@ writes the answers; a voice server does the listening and speaking.
 - A short acknowledgement plays as soon as you finish ("On it", "Good question, one sec", …), picked to fit a
   question, a request or a closing remark. Phrases are editable and recorded once per voice, then cached in
   `~/.cache/orca-voice-chat`.
-- The **Voice** sidebar panel: start/stop, patience, push to talk, voice model then voice (applied live), and
+- The **Voice** sidebar panel: start/stop, patience, push to talk, voice model then voice and the speech-to-text model (all applied live; the lists reload when the server URL changes), and
   what the server heard, live as you speak.
 
 ## Voice server
@@ -36,13 +36,16 @@ reply text. Extensions it relies on:
 | server → client | `external.turn.cancelled {item_id}` | the user kept talking; a fuller transcript follows |
 | server → client | `external.reply.interrupted {item_id, heard}` | the user cut in |
 
-Also used: `GET /v1/audio/voices` (optional, for the picker), `POST /v1/audio/speech` (acknowledgements) and
+Also used: `GET /v1/audio/voices` and `GET /v1/audio/transcription-models` (both optional, for the pickers; a server without the second
+just shows no speech-to-text choice), `session.update` with `audio.input.transcription.model` to pick one per connection (the
+server's `session.created` / `session.updated` say which is in use; `unknown_transcription_model` and `transcription_model_failed`
+errors are logged and shown in the panel, not retried), `POST /v1/audio/speech` (acknowledgements) and
 `POST /v1/audio/transcriptions` (fallback live text). Patience is `?patience=snappy|normal|patient`; push to
 talk is `?turn_detection=none` plus `input_audio_buffer.commit`.
 
 ## Settings
 
-Voice server URL, target (follow focus or pinned), announce switch (off or spoken), voice, audio device (part of the mic's PipeWire name, e.g. a headset), output device (part
+Voice server URL, target (follow focus or pinned), announce switch (off or spoken), voice, speech-to-text model (`sttModel`; empty for the server's default), audio device (part of the mic's PipeWire name, e.g. a headset), output device (part
 of the speaker's name, e.g. `hdmi`, when it isn't the mic's device), echo cancellation, patience, turn taking,
 acknowledgements (on/off and four phrase lists), and the path to the `orca` CLI.
 

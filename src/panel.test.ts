@@ -54,3 +54,25 @@ test('the pin switch shows the target, flips the setting, and a stuck target say
   assert.ok(JSON.stringify(p.tree()).includes('Pinned to Test chat'))
   p.unmount()
 })
+
+test('the speech-to-text picker offers the default, marks unavailable models, and shows the one in use', async () => {
+  const stt = {
+    ...requests,
+    'stt.list': () => ({
+      models: [
+        { id: 'cohere-2', description: 'Cohere Transcribe 2 (2B)', available: true },
+        { id: 'down', description: 'Down model', available: false }
+      ],
+      default: 'cohere-2',
+      current: ''
+    }),
+    'voice.state': () => ({ on: true, chat: 'Test chat', stt: 'cohere-2', sttNotice: 'Speech-to-text model "down" failed; the server default is in use' })
+  }
+  const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: stt as never }) })
+  await p.settled()
+  assert.deepEqual(p.errors, [])
+  const tree = JSON.stringify(p.tree())
+  for (const want of ['Server default (cohere-2)', 'Down model (unavailable)', 'Speech-to-text: cohere-2', 'the server default is in use'])
+    assert.ok(tree.includes(want), `${want} in ${tree.slice(0, 2500)}`)
+  p.unmount()
+})

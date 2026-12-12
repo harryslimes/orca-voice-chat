@@ -11,7 +11,8 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { findAnchor, newSpeech, OpeningGate, SpokenLedger, type ReadEntry } from './reply'
-import type { BackendInfo, VoiceInfo } from './protocol'
+import type { BackendInfo, VoiceInfo, VoiceState } from './protocol'
+import { parseSttModels, sttErrorNotice, sttModelInUse } from './stt'
 import { createAec3, createAudioBackend, type Aec3Canceller, type AudioBackend } from './audio'
 import { TurnDiagnostics } from './diagnostics'
 import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
@@ -100,6 +101,7 @@ export default function activate(api: OrcaWorkerApi): void {
     if (key === 'voice' || key.startsWith('ack') || key === 'acknowledge' || key === 'serverUrl') void prepareAcksFromSettings()
     if (session && (key === 'patience' || key === 'turnTaking')) void session.applyTurnSettings()
     if (session && (key === 'acknowledge' || key.startsWith('ack'))) void session.loadAcks()
+    if (session && key === 'sttModel') void setting('sttModel', '').then((m) => session?.applySttModel(m))
     if (session && key === 'targetMode') void targetMode().then((m) => session?.setMode(m))
     if (session && key === 'announceSwitch') void announceSwitch().then((v) => session?.setAnnounceSwitch(v))
   })
@@ -115,6 +117,18 @@ export default function activate(api: OrcaWorkerApi): void {
       return { voices: [], backends: [], current, error: `Can't load voices: ${err instanceof Error ? err.message : String(err)}` }
     }
   })
+  orca.panels.handle('stt.list', async () => {
+    const current = await setting('sttModel', '')
+    try {
+      const res = await fetch(sttModelsUrl(await setting('serverUrl', DEFAULT_SERVER)), { signal: AbortSignal.timeout(8000) })
+      // A 404 has no JSON worth reading (an older server); parse the status first.
+      const body = res.ok ? await res.json().catch(() => null) : null
+      return { ...parseSttModels(res.status, body), current }
+    } catch (err) {
+      return { models: [], default: '', current, error: `Can't load speech-to-text models: ${err instanceof Error ? err.message : String(err)}` }
+    }
+  })
+  orca.panels.handle('stt.apply', async ({ model }) => ({ live: (await session?.applySttModel(model)) ?? false }))
   orca.panels.handle('voice.apply', async ({ voice }) => ({ live: session?.setVoice(voice) ?? false }))
 }
 
@@ -206,17 +220,27 @@ export function voicesUrl(realtime: string): string {
   return u.toString()
 }
 
+export function sttModelsUrl(realtime: string): string {
+  const u = new URL(realtime)
+  u.protocol = u.protocol === 'ws:' ? 'http:' : 'https:'
+  u.pathname = '/v1/audio/transcription-models'
+  u.search = ''
+  return u.toString()
+}
+
 function postPanel(event: 'voice.heard' | 'voice.hearing' | 'voice.heard.dropped', payload: any): void {
   void Promise.resolve(orca.panels.post(event, payload)).catch(() => undefined)
 }
 
-function voiceState(): { on: boolean; chat: string; aec: boolean; mode: TargetMode; notice: string } {
+function voiceState(): VoiceState & { aec: boolean; mode: TargetMode; notice: string } {
   return {
     on: session !== null,
     chat: session?.chat?.title ?? '',
     aec: session?.aecOn() ?? false,
     mode: session?.target?.mode ?? 'follow',
-    notice: session?.target?.notice ?? ''
+    notice: session?.target?.notice ?? '',
+    stt: session?.sttInUse ?? '',
+    sttNotice: session?.sttNotice ?? ''
   }
 }
 
@@ -475,6 +499,15 @@ class VoiceSession {
   private talking = false
   private server = ''
   private voice = ''
+  // What the server says it transcribes with (session.created / .updated), not what we asked for:
+  // a failing model drops back to the default and only these events say so.
+  sttInUse = ''
+  sttNotice = ''
+  // The server's own choice, learnt from session.created before we ask for anything.
+  private sttDefault = ''
+  // Last model asked for on this connection; null until then. Stops the settings event and the
+  // panel's apply (both fire for one pick) from sending it twice.
+  private sttSent: string | null = null
 
   get chat(): Chat | null {
     return this.target?.chat ?? null
@@ -630,10 +663,14 @@ class VoiceSession {
       })
     })
     this.ws = ws
+    // A new connection starts on the server's default whatever the last one was on.
+    this.sttSent = null
+    this.sttNotice = ''
     ws.addEventListener('message', (ev) => this.onMessage(String(ev.data)))
     ws.addEventListener('close', () => {
       if (this.ws === ws && !this.stopped) void this.reconnect()
     })
+    void setting('sttModel', '').then((m) => this.applySttModel(m))
   }
 
   // The server restarts now and then (a deploy). Keep the session: retry for up to two minutes,
@@ -830,6 +867,33 @@ class VoiceSession {
     return 'Sent'
   }
 
+  // `wanted` is the sttModel setting: '' means the server's default. Going back to it needs the
+  // default's id, since the server has no "reset" and keeps the last model we named. Resolves to
+  // whether a connection was there to tell.
+  async applySttModel(wanted: string): Promise<boolean> {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false
+    let id = wanted
+    if (!id) {
+      if (this.sttSent === null) return true // never moved off the default
+      id = this.sttDefault
+      if (!id) {
+        try {
+          const res = await fetch(sttModelsUrl(this.server), { signal: AbortSignal.timeout(5000) })
+          id = parseSttModels(res.status, res.ok ? await res.json().catch(() => null) : null).default
+        } catch {
+          /* handled below */
+        }
+      }
+      if (!id) return true
+    }
+    if (id === this.sttSent || (this.sttSent === null && id === this.sttInUse)) return true
+    this.sttSent = id
+    this.sttNotice = ''
+    this.send({ type: 'session.update', session: { audio: { input: { transcription: { model: id } } } } })
+    postState()
+    return true
+  }
+
   setVoice(voice: string): boolean {
     this.voice = voice
     void acks.prepare(this.server, voice, Object.values(this.ackPhrases).flat())
@@ -953,9 +1017,32 @@ class VoiceSession {
         if (this.reply?.itemId === id) this.reply.stop()
         break
       }
-      case 'error':
+      case 'session.created':
+      case 'session.updated': {
+        const model = sttModelInUse(ev)
+        if (!model) break
+        if (ev.type === 'session.created' && this.sttSent === null) this.sttDefault = model
+        if (model !== this.sttInUse) orca.log(`speech-to-text model: ${model}`)
+        this.sttInUse = model
+        postState()
+        break
+      }
+      case 'error': {
+        // Checked before the quiet-code filter below, so a model problem is always logged. It is not
+        // retried: the server already fell back to its default (or kept the old model), and asking
+        // again would only repeat the error. Picking again in the panel is the retry.
+        const sttNotice = sttErrorNotice(ev.error ?? ev, this.sttSent ?? '')
+        if (sttNotice) {
+          orca.log(`server error: ${JSON.stringify(ev.error ?? ev)}`)
+          this.sttNotice = sttNotice
+          this.sttSent = null
+          this.status(this.lastStatus, sttNotice)
+          postState()
+          break
+        }
         if (ev.error?.code !== 'turn_not_waiting' && ev.error?.code !== 'input_audio_buffer_commit_empty') orca.log(`server error: ${JSON.stringify(ev.error ?? ev)}`)
         break
+      }
     }
   }
 

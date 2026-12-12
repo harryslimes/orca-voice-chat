@@ -1,6 +1,6 @@
 // Pick the voice: first the TTS model (the server's backend), then a voice it offers.
 import { Box, Button, Select, Switch, Text, atom, h, plugin, read, set, settings, type PanelContext } from 'orca'
-import type { BackendInfo, VoiceInfo, VoiceState } from './protocol'
+import type { BackendInfo, SttModel, VoiceInfo, VoiceState } from './protocol'
 
 const voices = atom<VoiceInfo[]>([])
 const backendInfo = atom<BackendInfo[]>([])
@@ -14,6 +14,12 @@ const chat = atom('')
 const aec = atom(false)
 const pinned = atom(false)
 const notice = atom('')
+const sttModels = atom<SttModel[]>([])
+const sttDefault = atom('')
+const sttCurrent = atom('')
+const sttInUse = atom('')
+const sttNotice = atom('')
+const sttError = atom('')
 type Heard = { itemId: string; text: string; final: boolean; at: number }
 // Only the turn in progress, or the last one: the chat already keeps the history.
 const heard = atom<Heard | null>(null)
@@ -32,8 +38,13 @@ const BACKEND_LABELS: Record<string, string> = {
 
 const backendOf = (id: string): string => id.split('|')[0] ?? ''
 
+// A reload for a server the user has since moved off must not land on top of the newer one's list.
+let loads = 0
+
 async function load(): Promise<void> {
+  const mine = ++loads
   const r = await plugin.request('voices.list', {})
+  if (mine !== loads) return
   set(voices, r.voices)
   set(backendInfo, r.backends ?? [])
   set(current, r.current)
@@ -41,11 +52,31 @@ async function load(): Promise<void> {
   set(error, r.error ?? '')
 }
 
+let sttLoads = 0
+
+async function loadStt(): Promise<void> {
+  const mine = ++sttLoads
+  const r = await plugin.request('stt.list', {})
+  if (mine !== sttLoads) return
+  set(sttModels, r.models)
+  set(sttDefault, r.default)
+  set(sttCurrent, r.current)
+  set(sttError, r.error ?? '')
+}
+
+// Both pickers list what the server offers, so both go stale when the server changes.
+function reloadLists(): void {
+  void load().catch((e: unknown) => set(error, e instanceof Error ? e.message : String(e)))
+  void loadStt().catch((e: unknown) => set(sttError, e instanceof Error ? e.message : String(e)))
+}
+
 function applyState(s: VoiceState): void {
   set(on, s.on)
   set(chat, s.chat)
   set(aec, s.aec ?? false)
   set(notice, s.notice ?? '')
+  set(sttInUse, s.stt ?? '')
+  set(sttNotice, s.sttNotice ?? '')
   if (s.mode) set(pinned, s.mode === 'pinned')
 }
 
@@ -55,6 +86,16 @@ async function choose(id: string): Promise<void> {
   await plugin.request('voice.apply', { voice: id })
 }
 
+// The Select rejects an empty option value, so "the server's default" travels as this.
+const STT_DEFAULT = '__server_default__'
+
+async function chooseStt(picked: string): Promise<void> {
+  const id = picked === STT_DEFAULT ? '' : picked
+  set(sttCurrent, id)
+  await settings.set('sttModel', id)
+  await plugin.request('stt.apply', { model: id })
+}
+
 export function setup(ctx: PanelContext): void {
   void settings.get('turnTaking').then((v) => set(push, v === 'push'))
   void settings.get('patience').then((v) => set(patience, typeof v === 'string' ? v : 'patient'))
@@ -62,7 +103,12 @@ export function setup(ctx: PanelContext): void {
     if (key === 'turnTaking') void settings.get('turnTaking').then((v) => set(push, v === 'push'))
     if (key === 'patience') void settings.get('patience').then((v) => set(patience, typeof v === 'string' ? v : 'patient'))
   }))
-  void load().catch((e: unknown) => set(error, e instanceof Error ? e.message : String(e)))
+  reloadLists()
+  ctx.subscriptions.push(settings.onDidChange(({ key }) => {
+    if (key === 'serverUrl') reloadLists()
+    // Changed from Settings rather than the picker.
+    if (key === 'sttModel') void settings.get('sttModel').then((v) => set(sttCurrent, typeof v === 'string' ? v : ''))
+  }))
   void settings.get('targetMode').then((v) => set(pinned, v === 'pinned'))
   ctx.subscriptions.push(settings.onDidChange(({ key }) => {
     if (key === 'targetMode') void settings.get('targetMode').then((v) => set(pinned, v === 'pinned'))
@@ -96,6 +142,8 @@ export default function Panel() {
       <Box direction="column" gap="xs">
         <Text weight="semibold">{read(on) ? `Voice mode on · ${read(chat)}` : 'Voice mode off'}</Text>
         {read(on) && read(notice) ? <Text tone="warning" size="sm">{read(notice)}</Text> : null}
+        {read(on) && read(sttNotice) ? <Text tone="warning" size="sm">{read(sttNotice)}</Text> : null}
+        {read(on) && read(sttInUse) ? <Text muted size="sm">{`Speech-to-text: ${read(sttInUse)}`}</Text> : null}
         {read(on) ? (
           <Text muted size="sm">
             {read(aec) ? 'Echo cancellation on' : 'Echo cancellation off'}
@@ -163,6 +211,20 @@ export default function Panel() {
         options={inBackend.map((v) => ({ value: v.id, label: v.description || v.id.split('|')[1] || v.id }))}
         onChange={(id) => void choose(id)}
       />
+      <Select
+        label="Speech-to-text model"
+        value={read(sttCurrent) || STT_DEFAULT}
+        options={[
+          { value: STT_DEFAULT, label: read(sttDefault) ? `Server default (${read(sttDefault)})` : 'Server default' },
+          ...read(sttModels).map((m) => ({
+            value: m.id,
+            label: `${m.description || m.id}${m.available ? '' : ' (unavailable)'}`,
+            disabled: !m.available
+          }))
+        ]}
+        onChange={(id) => void chooseStt(id)}
+      />
+      {read(sttError) ? <Text muted size="sm">{read(sttError)}</Text> : null}
       {read(error) ? <Text tone="danger">{read(error)}</Text> : null}
       <Box direction="column" gap="xs">
         <Text weight="semibold">{read(speaking) ? 'Hearing you…' : 'Heard'}</Text>

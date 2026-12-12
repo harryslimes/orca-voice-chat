@@ -1,6 +1,7 @@
 import { assert, test } from 'orca/testing'
 import { shapeForSpeech, spokenPart } from './speech'
-import { classifyTurn, dropLeadingWords, pickAck, transcriptionsUrl, voicesUrl, wav } from './worker'
+import { classifyTurn, dropLeadingWords, pickAck, sttModelsUrl, transcriptionsUrl, voicesUrl, wav } from './worker'
+import { NO_STT_CHOICE, parseSttModels, sttErrorNotice, sttModelInUse } from './stt'
 
 test('drops code, tables, URLs and long paths; keeps the prose', () => {
   const md = [
@@ -79,4 +80,55 @@ test('turns are sorted into questions, requests, closing remarks and the rest', 
     ['I had another idea about the stock responses.', 'other']
   ]
   for (const [text, kind] of cases) assert.equal(classifyTurn(text), kind, text)
+})
+
+test('transcription models come from the same server as the realtime socket', () => {
+  assert.equal(
+    sttModelsUrl('ws://box.example:8770/v1/realtime?x=1'),
+    'http://box.example:8770/v1/audio/transcription-models'
+  )
+})
+
+test('the models response is parsed; availability and the default survive', () => {
+  const r = parseSttModels(200, {
+    object: 'list',
+    default: 'cohere-2',
+    data: [
+      { id: 'cohere-2', description: 'Cohere Transcribe 2 (2B)', default: true, available: true },
+      { id: 'other', description: 'Other', available: false },
+      { id: 'bare' },
+      { description: 'no id' }
+    ]
+  })
+  assert.equal(r.default, 'cohere-2')
+  assert.equal(r.error, undefined)
+  assert.deepEqual(r.models.map((m) => [m.id, m.available]), [['cohere-2', true], ['other', false], ['bare', true]])
+  // No top-level default: the flagged entry is it.
+  assert.equal(parseSttModels(200, { data: [{ id: 'a' }, { id: 'b', default: true }] }).default, 'b')
+})
+
+test('an older server without the endpoint gives an empty list and a friendly error, not a throw', () => {
+  for (const status of [404, 405]) {
+    const r = parseSttModels(status, null)
+    assert.deepEqual(r.models, [])
+    assert.equal(r.error, NO_STT_CHOICE)
+  }
+  assert.ok(parseSttModels(500, null).error?.includes('500'))
+  // A 200 that is not the list (a proxy's page, an empty list) is also just "nothing to offer".
+  assert.deepEqual(parseSttModels(200, null).models, [])
+  assert.ok(parseSttModels(200, { data: 'nope' }).error)
+  assert.equal(parseSttModels(200, { data: [] }).error, NO_STT_CHOICE)
+})
+
+test('model errors are worded for the panel; other errors are not model errors', () => {
+  assert.ok(sttErrorNotice({ code: 'transcription_model_failed', param: 'x', message: 'boom' }, 'y')?.includes('"x"'))
+  // Unknown-model errors may not name the id: fall back to what we asked for.
+  assert.ok(sttErrorNotice({ code: 'unknown_transcription_model' }, 'asked')?.includes('"asked"'))
+  assert.equal(sttErrorNotice({ code: 'turn_not_waiting' }, ''), null)
+  assert.equal(sttErrorNotice(undefined, ''), null)
+})
+
+test('the model in use is read from session events', () => {
+  assert.equal(sttModelInUse({ session: { audio: { input: { transcription: { model: 'cohere-2' } } } } }), 'cohere-2')
+  assert.equal(sttModelInUse({ session: {} }), '')
 })
