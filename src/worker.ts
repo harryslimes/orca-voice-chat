@@ -17,6 +17,16 @@ const STATUS_ID = 'voice'
 const POLL_MS = 700
 const REPLY_TIMEOUT_MS = 15 * 60 * 1000
 const DEFAULT_VOICE = 'omnivoice|clone:samantha_02'
+const ACK_DELAY_MS = 600
+const ACKS = ['On it.', 'Okay, one sec.', 'Sure, let me look.', 'Got it, give me a moment.', 'Okay.', 'Let me check.', 'Right, on it.']
+let lastAck = -1
+
+export function pickAck(random: () => number = Math.random): string {
+  let i = Math.floor(random() * ACKS.length)
+  if (i === lastAck) i = (i + 1) % ACKS.length
+  lastAck = i
+  return ACKS[i]
+}
 const DEFAULT_SERVER = 'wss://gx10-224c.taild40423.ts.net:8770/v1/realtime'
 // Sent once, in front of the first thing said after voice mode starts, so the agent knows how its
 // replies are used. Visible in the chat; kept short.
@@ -246,6 +256,7 @@ class ReplyTracker {
   private spoken = new Map<number, number>()
   private sawUser = false
   private timer: ReturnType<typeof setTimeout> | null = null
+  private ackTimer: ReturnType<typeof setTimeout> | null = null
   private readonly startedAt = Date.now()
 
   constructor(
@@ -256,11 +267,17 @@ class ReplyTracker {
 
   start(): void {
     this.schedule(POLL_MS)
+    // An agent turn takes seconds before its first paragraph is done. Say something short so the
+    // silence doesn't read as "it didn't hear me" — unless real text arrives first.
+    this.ackTimer = setTimeout(() => {
+      if (!this.cancelled && this.spoken.size === 0) this.s.replyDelta(this.itemId, `${pickAck()} `)
+    }, ACK_DELAY_MS)
   }
 
   stop(): void {
     this.cancelled = true
     if (this.timer) clearTimeout(this.timer)
+    if (this.ackTimer) clearTimeout(this.ackTimer)
   }
 
   private schedule(ms: number): void {

@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { shapeForSpeech, spokenPart } from './speech'
-import { dropLeadingWords, transcriptionsUrl, voicesUrl, wav } from './worker'
+import { dropLeadingWords, pickAck, transcriptionsUrl, voicesUrl, wav } from './worker'
 
 test('drops code, tables, URLs and long paths; keeps the prose', () => {
   const md = [
@@ -48,4 +48,10 @@ test('live text uses the same server, as a WAV the endpoint accepts', () => {
   assert.equal(w.toString('ascii', 0, 4), 'RIFF')
   assert.equal(w.readUInt32LE(24), 24000)
   assert.equal(w.length, 44 + 4800)
+})
+
+test('acknowledgements vary: never the same phrase twice in a row', () => {
+  const a = pickAck(() => 0)
+  const b = pickAck(() => 0)
+  assert.notEqual(a, b)
 })
