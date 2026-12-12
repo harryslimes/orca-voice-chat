@@ -129,6 +129,17 @@
         "default": "auto"
       },
       {
+        "key": "whenBusy",
+        "title": "Speaking while the agent works",
+        "description": "Steer: what you say goes into the agent's running turn at once. Queue: it waits until the agent finishes, as a typed message would.",
+        "type": "string",
+        "enum": [
+          "steer",
+          "queue"
+        ],
+        "default": "steer"
+      },
+      {
         "key": "targetMode",
         "title": "Target",
         "description": "Follow: voice talks to the newest chat in the focused workspace, switching as you move. Pinned: it stays on one chat wherever you go.",

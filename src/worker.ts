@@ -248,6 +248,23 @@ async function announceSwitch(): Promise<AnnounceSwitch> {
   return (await setting('announceSwitch', 'off')) === 'voice' ? 'voice' : 'off'
 }
 
+async function steerWhenBusy(): Promise<boolean> {
+  return (await setting('whenBusy', 'steer')) !== 'queue'
+}
+
+// Whether the chat's agent is mid-turn. The plugin's own reply tracker can't tell: it stops when
+// the user interrupts, and the agent may be working on something voice never sent (a background
+// task finishing). Without this, talking over an interrupted reply queued the message and left a
+// "Steer" button to press.
+async function chatWorking(cli: string, chat: Chat): Promise<boolean> {
+  try {
+    const r = await orcaJson<{ state?: string }>(cli, ['agent', 'read', '--id', chat.sessionId, '--limit', '1', ...chat.envArgs], 4000)
+    return r.state === 'working'
+  } catch {
+    return false
+  }
+}
+
 async function targetMode(): Promise<TargetMode> {
   return (await setting('targetMode', 'follow')) === 'pinned' ? 'pinned' : 'follow'
 }
@@ -1072,9 +1089,12 @@ class VoiceSession {
     if (this.stopped) return
     if (!text) return
     this.ack(itemId, text)
-    // Steering (--now) only makes sense in the chat whose turn is running; another chat's agent
-    // may be idle, and its pending reply here is abandoned either way since the user spoke again.
-    const busy = this.reply !== null && !this.reply.cancelled && this.reply.chat.sessionId === chat.sessionId
+    // Steering (--now) goes to whichever chat this turn targets, if its agent is mid-turn: what was
+    // said is meant now, not after the agent finishes. The pending reply here is abandoned either
+    // way, since the user spoke again.
+    const tracked = this.reply !== null && !this.reply.cancelled && this.reply.chat.sessionId === chat.sessionId
+    const busy = (await steerWhenBusy()) && (tracked || (await chatWorking(this.cli, chat)))
+    if (this.stopped) return
     this.reply?.stop()
     this.status('sending')
     text = withVoiceNote(text, chat.sessionId, this.noted, VOICE_NOTE)

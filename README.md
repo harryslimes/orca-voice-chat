@@ -46,7 +46,7 @@ talk is `?turn_detection=none` plus `input_audio_buffer.commit`.
 ## Settings
 
 Voice server URL, target (follow focus or pinned), announce switch (off or spoken), voice, speech-to-text model (`sttModel`; empty for the server's default), audio device (part of the mic's PipeWire name, e.g. a headset), output device (part
-of the speaker's name, e.g. `hdmi`, when it isn't the mic's device), echo cancellation, patience, turn taking,
+of the speaker's name, e.g. `hdmi`, when it isn't the mic's device), echo cancellation, patience, turn taking, speaking while the agent works (`whenBusy`: steer its running turn, the default, or queue behind it),
 acknowledgements (on/off and four phrase lists), and the path to the `orca` CLI.
 
 ## Echo cancellation
