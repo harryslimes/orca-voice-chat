@@ -225,8 +225,8 @@ async function toggle(): Promise<{ on: boolean; message: string }> {
     postState()
     return { on: true, message: `Voice on: ${s.chat?.title ?? ''}` }
   } catch (err) {
-    session?.stop('error')
     const msg = err instanceof Error ? err.message : String(err)
+    session?.stop('error', msg)
     void orca.host.call('notifications.show', { title: 'Voice chat', body: msg }).catch(() => undefined)
     return { on: false, message: `Voice failed: ${msg}` }
   }
@@ -317,20 +317,37 @@ async function findChat(cli: string): Promise<Chat> {
   if (!ctx?.workspaceId) throw new Error('Open a workspace with a chat first')
   const { workspaces } = await orca.host.call('workspace.list', {})
   const ws = workspaces.find((w) => w.id === ctx.workspaceId)
-  const hostId = ws?.hostId ?? 'local'
-  const envArgs = hostId.startsWith('runtime:') ? ['--environment', hostId.slice('runtime:'.length)] : []
-  const { agents } = await orcaJson<{ agents: ListedAgent[] }>(cli, ['agent', 'list', ...envArgs])
   const path = ws?.path
-  const chats = agents.filter(
-    (a) =>
-      a.kind === 'chat' &&
-      a.orcaSessionId &&
-      (a.worktreeId === ctx.workspaceId || (path !== undefined && a.worktreeId?.endsWith(`::${path}`)))
-  )
-  if (!chats.length) throw new Error(`No chat in ${ctx.displayName}`)
-  chats.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
-  const c = chats[0]
-  return { sessionId: c.orcaSessionId as string, title: c.title || ctx.displayName, envArgs, agent: c.agent }
+  const inWorkspace = (a: ListedAgent) =>
+    a.kind === 'chat' &&
+    !!a.orcaSessionId &&
+    (a.worktreeId === ctx.workspaceId || (path !== undefined && !!a.worktreeId?.endsWith(`::${path}`)))
+  const pick = (agents: ListedAgent[], envArgs: string[]): Chat | null => {
+    const chats = agents.filter(inWorkspace).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    const c = chats[0]
+    return c ? { sessionId: c.orcaSessionId as string, title: c.title || ctx.displayName, envArgs, agent: c.agent } : null
+  }
+  // workspace.list only knows this machine's workspaces: one open from a paired server (gx10)
+  // is missing from it, so its host is unknown here. Ask the known host first, then every
+  // paired server; worktree ids carry the repo's UUID, so a match on another host is the one.
+  const hostId = ws?.hostId ?? 'local'
+  const first = hostId.startsWith('runtime:') ? ['--environment', hostId.slice('runtime:'.length)] : []
+  const local = await orcaJson<{ agents: ListedAgent[] }>(cli, ['agent', 'list', ...first])
+  const here = pick(local.agents, first)
+  if (here) return here
+  if (!ws) {
+    const { environments } = await orcaJson<{ environments: { id: string; name: string }[] }>(cli, ['environment', 'list'])
+    const found = await Promise.allSettled(
+      environments.map(async (e) => {
+        const envArgs = ['--environment', e.id]
+        const r = await orcaJson<{ agents: ListedAgent[] }>(cli, ['agent', 'list', ...envArgs], 8000)
+        return pick(r.agents, envArgs)
+      })
+    )
+    for (const f of found) if (f.status === 'fulfilled' && f.value) return f.value
+    orca.log(`findChat: ${ctx.workspaceId} not found locally or on ${environments.map((e) => e.name).join(', ')}`)
+  }
+  throw new Error(`No chat in ${ctx.displayName}`)
 }
 
 // ---------------------------------------------------------------- audio
