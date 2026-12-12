@@ -542,14 +542,49 @@ class VoiceSession {
     if (this.acked.has(itemId) || !this.ackPhrases.length) return
     this.acked.add(itemId)
     if (this.acked.size > 50) this.acked.delete(this.acked.values().next().value as string)
-    const phrase = pickAck(this.ackPhrases)
-    if (phrase) this.replyDelta(itemId, `${phrase} `)
+    // Play a phrase recorded in advance, straight to the headset: the server holds a short first
+    // sentence back until more text arrives, so sending it as reply text comes late.
+    const ready = this.ackPhrases.filter((p) => this.ackAudio.has(p))
+    const phrase = pickAck(ready.length ? ready : this.ackPhrases)
+    const pcm = this.ackAudio.get(phrase)
+    if (pcm) {
+      this.player?.write(pcm)
+      setStatus('speaking', this.chat?.title)
+    } else if (phrase) this.replyDelta(itemId, `${phrase} `)
+  }
+
+  // Record each phrase once in the current voice (POST /v1/audio/speech, PCM 24 kHz).
+  private ackAudio = new Map<string, Buffer>()
+  private ackVoice = ''
+
+  async prepareAcks(): Promise<void> {
+    const voice = await setting('voice', DEFAULT_VOICE)
+    if (voice !== this.ackVoice) {
+      this.ackAudio.clear()
+      this.ackVoice = voice
+    }
+    const url = speechUrl(this.server)
+    for (const phrase of this.ackPhrases) {
+      if (this.ackAudio.has(phrase) || this.stopped) continue
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ model: 'tts', voice, input: phrase, response_format: 'pcm' }),
+          signal: AbortSignal.timeout(20000)
+        })
+        if (res.ok && this.ackVoice === voice) this.ackAudio.set(phrase, Buffer.from(await res.arrayBuffer()))
+      } catch {
+        /* falls back to sending the phrase as reply text */
+      }
+    }
   }
 
   async loadAcks(): Promise<void> {
     const on = await setting('acknowledge', true)
     const text = await setting('ackPhrases', DEFAULT_ACKS.join('\n'))
     this.ackPhrases = on ? String(text).split('\n').map((l) => l.trim()).filter(Boolean) : []
+    if (this.server) void this.prepareAcks()
   }
 
   async applyTurnSettings(): Promise<void> {
@@ -582,6 +617,7 @@ class VoiceSession {
   }
 
   setVoice(voice: string): boolean {
+    void this.prepareAcks()
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false
     this.send({ type: 'session.update', session: { audio: { output: { voice } } } })
     return true
@@ -792,4 +828,12 @@ export function wav(pcm: Buffer): Buffer {
   h.write('data', 36)
   h.writeUInt32LE(pcm.length, 40)
   return Buffer.concat([h, pcm])
+}
+
+export function speechUrl(realtime: string): string {
+  const u = new URL(realtime)
+  u.protocol = u.protocol === 'ws:' ? 'http:' : 'https:'
+  u.pathname = '/v1/audio/speech'
+  u.search = ''
+  return u.toString()
 }
