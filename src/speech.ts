@@ -43,3 +43,10 @@ export function shapeForSpeech(markdown: string): string {
     .join(' ')
     .trim()
 }
+
+// The agent marks where speech ends with a line holding only `---` (a markdown rule); what is
+// above it is said, the rest is for reading. No line: all of it is said.
+export function spokenPart(markdown: string): string {
+  const m = /^[ \t]*-{3,}[ \t]*$/m.exec(markdown)
+  return m ? markdown.slice(0, m.index) : markdown
+}

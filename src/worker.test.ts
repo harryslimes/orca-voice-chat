@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
-import { shapeForSpeech } from './speech'
-import { dropLeadingWords } from './worker'
+import { shapeForSpeech, spokenPart } from './speech'
+import { dropLeadingWords, voicesUrl } from './worker'
 
 test('drops code, tables, URLs and long paths; keeps the prose', () => {
   const md = [
@@ -31,4 +31,13 @@ test('a continued turn sends only the words past what the chat already has', () 
     'Oh yeah, it worked at that time.'
   )
   assert.equal(dropLeadingWords('Same words again.', 3), '')
+})
+
+test('only the part above a --- line is spoken', () => {
+  assert.equal(spokenPart('Found three options; details below.\n\n---\n\n1. A\n2. B'), 'Found three options; details below.\n\n')
+  assert.equal(spokenPart('No rule here.'), 'No rule here.')
+})
+
+test('voices come from the same server as the realtime socket', () => {
+  assert.equal(voicesUrl('wss://box.example:8770/v1/realtime?x=1'), 'https://box.example:8770/v1/audio/voices')
 })

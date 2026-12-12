@@ -6,15 +6,23 @@
 // It runs on the desktop, so the audio is this machine's (PipeWire).
 import type { OrcaWorkerApi } from 'orca/worker'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { homedir } from 'node:os'
-import { shapeForSpeech } from './speech'
+import { homedir, tmpdir } from 'node:os'
+import { shapeForSpeech, spokenPart } from './speech'
+import type { VoiceInfo } from './protocol'
 
 const RATE = 24000
 const STATUS_ID = 'voice'
 const POLL_MS = 700
 const REPLY_TIMEOUT_MS = 15 * 60 * 1000
+const DEFAULT_VOICE = 'omnivoice|clone:samantha_02'
+const DEFAULT_SERVER = 'wss://gx10-224c.taild40423.ts.net:8770/v1/realtime'
+// Sent once, in front of the first thing said after voice mode starts, so the agent knows how its
+// replies are used. Visible in the chat; kept short.
+const VOICE_NOTE =
+  '[Voice mode: I am talking through a headset and your replies are read aloud. Start with what I should hear: short and conversational. '
+  + 'Put anything detailed (lists, code, findings) after a line containing only ---; only the part above that line is read out.]'
 
 type Chat = { sessionId: string; title: string; envArgs: string[]; agent: string }
 type ReadEntry = { kind: string; role?: string | null; text?: string }
@@ -25,23 +33,53 @@ let session: VoiceSession | null = null
 export default function activate(api: OrcaWorkerApi): void {
   orca = api
   setStatus('off')
-  orca.commands.register('voice-chat.toggle', async () => {
-    if (session) {
-      session.stop('stopped')
-      return 'Voice off'
-    }
+  orca.commands.register('voice-chat.toggle', async () => (await toggle()).message)
+  orca.panels.handle('voice.toggle', async () => toggle())
+  orca.panels.handle('voice.state', async () => ({ on: session !== null, chat: session?.chat?.title ?? '' }))
+  orca.panels.handle('voices.list', async () => {
+    const current = await setting('voice', DEFAULT_VOICE)
     try {
-      const s = new VoiceSession()
-      session = s
-      await s.start()
-      return `Voice on: ${s.chat?.title ?? ''}`
+      const res = await fetch(voicesUrl(await setting('serverUrl', DEFAULT_SERVER)), { signal: AbortSignal.timeout(8000) })
+      const body = (await res.json()) as { voices?: VoiceInfo[] }
+      return { voices: body.voices ?? [], current }
     } catch (err) {
-      session?.stop('error')
-      const msg = err instanceof Error ? err.message : String(err)
-      void orca.host.call('notifications.show', { title: 'Voice chat', body: msg })
-      return `Voice failed: ${msg}`
+      return { voices: [], current, error: `Can't load voices: ${err instanceof Error ? err.message : String(err)}` }
     }
   })
+  orca.panels.handle('voice.apply', async ({ voice }) => ({ live: session?.setVoice(voice) ?? false }))
+}
+
+export function voicesUrl(realtime: string): string {
+  const u = new URL(realtime)
+  u.protocol = u.protocol === 'ws:' ? 'http:' : 'https:'
+  u.pathname = '/v1/audio/voices'
+  u.search = ''
+  return u.toString()
+}
+
+function postState(): void {
+  void Promise.resolve(
+    orca.panels.post('voice.state', { on: session !== null, chat: session?.chat?.title ?? '' })
+  ).catch(() => undefined)
+}
+
+async function toggle(): Promise<{ on: boolean; message: string }> {
+  if (session) {
+    session.stop('stopped')
+    return { on: false, message: 'Voice off' }
+  }
+  try {
+    const s = new VoiceSession()
+    session = s
+    await s.start()
+    postState()
+    return { on: true, message: `Voice on: ${s.chat?.title ?? ''}` }
+  } catch (err) {
+    session?.stop('error')
+    const msg = err instanceof Error ? err.message : String(err)
+    void orca.host.call('notifications.show', { title: 'Voice chat', body: msg }).catch(() => undefined)
+    return { on: false, message: `Voice failed: ${msg}` }
+  }
 }
 
 export function deactivate(): void {
@@ -254,9 +292,11 @@ class ReplyTracker {
         if (e.kind !== 'message' || e.role !== 'assistant' || !e.text) continue
         const rel = i - at
         const done = this.spoken.get(rel) ?? 0
-        if (e.text.length > done) {
-          this.spoken.set(rel, e.text.length)
-          const piece = shapeForSpeech(e.text.slice(done))
+        // Only the part above a `---` line is for hearing; the rest stays in the chat.
+        const say = spokenPart(e.text)
+        if (say.length > done) {
+          this.spoken.set(rel, say.length)
+          const piece = shapeForSpeech(say.slice(done))
           if (piece) this.s.replyDelta(this.itemId, `${piece} `)
         }
       }
@@ -286,14 +326,15 @@ class VoiceSession {
   // chat already has.
   private alreadySent: string | null = null
   private stopped = false
+  private noted = false
 
   async start(): Promise<void> {
     setStatus('connecting')
     this.cli = cliPath(await setting('cliPath', ''))
     this.chat = await findChat(this.cli)
-    const server = await setting('serverUrl', '')
+    const server = await setting('serverUrl', DEFAULT_SERVER)
     if (!server) throw new Error('Set the voice server URL in Settings → Plugins → Voice chat')
-    const voice = await setting('voice', 'omnivoice|clone:samantha_02')
+    const voice = await setting('voice', DEFAULT_VOICE)
     const match = await setting('deviceMatch', '')
     const [source, sink] = await Promise.all([pwNode('sources', match), pwNode('sinks', match)])
     this.player = new Player(sink)
@@ -319,7 +360,23 @@ class VoiceSession {
     if (source) args.push('--target', source)
     const rec = spawn('pw-cat', [...args, '-'], { stdio: ['ignore', 'pipe', 'ignore'] })
     this.rec = rec
+    // Debug: the last ~2 minutes of mic audio (raw PCM16 24 kHz mono), to check the mic, not the server.
+    const tap = join(tmpdir(), 'voice-chat-mic.raw')
+    let tapBytes = 0
+    try {
+      writeFileSync(tap, '')
+    } catch {
+      /* debugging only */
+    }
     rec.stdout?.on('data', (chunk: Buffer) => {
+      if (tapBytes < 120 * RATE * 2) {
+        tapBytes += chunk.length
+        try {
+          appendFileSync(tap, chunk)
+        } catch {
+          /* debugging only */
+        }
+      }
       if (ws.readyState === WebSocket.OPEN)
         ws.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: chunk.toString('base64') }))
     })
@@ -343,6 +400,7 @@ class VoiceSession {
       /* already closed */
     }
     if (session === this) session = null
+    postState()
     if (why === 'error') {
       orca.log(`voice error: ${detail}`)
       setStatus('error', '', detail)
@@ -355,6 +413,12 @@ class VoiceSession {
 
   private send(ev: Record<string, unknown>): void {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(ev))
+  }
+
+  setVoice(voice: string): boolean {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false
+    this.send({ type: 'session.update', session: { audio: { output: { voice } } } })
+    return true
   }
 
   replyDelta(itemId: string, delta: string): void {
@@ -420,6 +484,10 @@ class VoiceSession {
     const busy = this.reply !== null && !this.reply.cancelled
     this.reply?.stop()
     setStatus('sending', this.chat.title)
+    if (!this.noted) {
+      text = `${VOICE_NOTE}\n\n${text}`
+      this.noted = true
+    }
     try {
       await orcaJson(this.cli, [
         'agent',

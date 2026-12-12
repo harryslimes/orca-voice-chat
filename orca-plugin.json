@@ -72,6 +72,15 @@
         "type": "string",
         "default": ""
       }
+    ],
+    "panels": [
+      {
+        "id": "voice",
+        "title": "Voice",
+        "icon": "activity",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
     ]
   }
 }
