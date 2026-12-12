@@ -11,6 +11,7 @@ import {
   type Clock,
   type EchoCanceller
 } from './backend'
+import { detectSystemEchoCancel, type SystemEchoCancel } from './echo-cancel'
 import { OutputPacer } from './pacer'
 
 // The slice of ChildProcess used here, so tests can stand in a fake.
@@ -26,6 +27,7 @@ const RESPAWN_MS = 1000
 
 export type PwSpawn = (direction: 'playback' | 'record', args: string[]) => PwProc
 export type PwResolve = (kind: 'sources' | 'sinks', match: string) => Promise<string | null>
+export type EchoCancelDetect = (devices: { source: string | null; sink: string | null }) => Promise<SystemEchoCancel | null>
 
 export type PwCatOptions = {
   frameMs?: number
@@ -35,6 +37,7 @@ export type PwCatOptions = {
   recordLatencyMs?: number
   spawn?: PwSpawn
   resolve?: PwResolve
+  detectEchoCancel?: EchoCancelDetect
   clock?: Clock
 }
 
@@ -67,6 +70,7 @@ export class PwCatBackend implements AudioBackend {
   private readonly clock: Clock
   private readonly spawnProc: PwSpawn
   private readonly resolve: PwResolve
+  private readonly detectEchoCancel: EchoCancelDetect
   private readonly frameMs: number
   private readonly writeAheadMs: number
   private readonly tickMs: number
@@ -87,6 +91,7 @@ export class PwCatBackend implements AudioBackend {
     this.clock = opts.clock ?? realClock
     this.spawnProc = opts.spawn ?? defaultSpawn
     this.resolve = opts.resolve ?? pwNode
+    this.detectEchoCancel = opts.detectEchoCancel ?? ((d) => detectSystemEchoCancel(d))
     this.frameMs = opts.frameMs ?? 20
     // Three frames ahead of a 20 ms device read: enough to ride out a late timer, and all a
     // barge-in can't take back.
@@ -108,8 +113,15 @@ export class PwCatBackend implements AudioBackend {
       this.resolve('sinks', outputDevice || device)
     ])
     this.sink = sink
+    // Only worth asking when there is an AEC to turn off.
+    const systemEchoCancel = aec ? ((await this.detectEchoCancel({ source, sink })) ?? undefined) : undefined
+    if (systemEchoCancel?.direction === 'mic') {
+      aec?.close?.()
+      this.aec = undefined
+    }
+    const devices: AudioDevices = systemEchoCancel ? { input: source, output: sink, systemEchoCancel } : { input: source, output: sink }
     // Stopped while looking up the devices: don't open a mic nobody will close.
-    if (this.stopped) return { input: source, output: sink }
+    if (this.stopped) return devices
     this.pacer = new OutputPacer(
       { write: (frame, at) => this.writeOut(frame, at) },
       this.clock,
@@ -118,7 +130,7 @@ export class PwCatBackend implements AudioBackend {
     )
     this.micFrames = new Reframer(Math.round((rate * this.frameMs) / 1000) * 2, (frame) => this.onMicFrame(frame))
     this.startRecord(source)
-    return { input: source, output: sink }
+    return devices
   }
 
   play(pcm: Buffer): void {

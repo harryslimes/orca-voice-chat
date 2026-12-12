@@ -72,13 +72,16 @@ acknowledgements (on/off and four phrase lists), and the path to the `orca` CLI.
 With speakers instead of a headset, the reply leaks back into the mic and the server hears it as you
 talking. WebRTC's AEC3 (`@ai-ecoverse/wasm-webrtc-audio-processing`, wasm, ~2% of a core) removes it from
 the mic before it is sent. The wasm package is vendored in `vendor/` because Orca installs a plugin from its
-files with no npm step; after changing its version run `npm install && npm run vendor`. While voice mode is
+files with no npm step; after changing its version run `npm install && npm run vendor`. On Linux, a mic that is
+already a PipeWire/PulseAudio echo-cancel source turns AEC3 off, so the echo isn't cancelled twice. While voice mode is
 on, the plugin log gets a `diag:` line every 30 s: AEC3's delay estimate and ERLE, and how many speech starts,
 committed turns and failed transcriptions there were, and how many of each came while a reply was playing.
 
 ## Requirements
 
-- Linux with PipeWire (`pw-cat`, `pactl`). macOS and Windows audio are not supported yet.
+- Linux with PipeWire (`pw-cat`, `pactl`); macOS and Windows use the bundled native audio helper
+  (`bin/<os>-<arch>/orca-voice-audio`, built from `sidecar/` by `scripts/build-sidecar.sh`), which Linux can
+  try too with `ORCA_VOICE_AUDIO_BACKEND=cpal` in Orca's environment.
 - Orca 1.4.248 or later, with plugins on. The plugin runs as a trusted worker: it uses the `orca` CLI
   (`agent list/send/read`) to reach chats.
 

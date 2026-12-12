@@ -2,7 +2,14 @@
 // cancellation needs what went to the speaker and what came from the mic on one timeline, and a
 // backend that owned only one direction could never hand an AEC stage both.
 
-export type AudioDevices = { input: string | null; output: string | null }
+export type AudioDevices = {
+  input: string | null
+  output: string | null
+  // An echo canceller the system already has on the path (Linux: a PipeWire/PulseAudio
+  // echo-cancel node). On the mic, the backend has dropped (and closed) the `aec` it was given,
+  // so echo isn't cancelled twice; on the speaker only, the `aec` still runs.
+  systemEchoCancel?: { node: string; direction: 'mic' | 'speaker' }
+}
 
 // The echo-cancellation seam. A backend calls `render` with every output frame, unchanged, the
 // moment it hands that frame to the device, and passes every mic frame through `capture` before

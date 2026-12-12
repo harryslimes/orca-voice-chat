@@ -581,7 +581,7 @@ class VoiceSession {
     const voice = await setting('voice', DEFAULT_VOICE)
     const match = await setting('deviceMatch', '')
     const outputMatch = await setting('outputMatch', '')
-    const audio = createAudioBackend()
+    const audio = createAudioBackend({ log: (m) => orca.log(m) })
     this.audio = audio
     if (await setting('echoCancellation', true)) {
       try {
@@ -605,13 +605,20 @@ class VoiceSession {
     })
     // Before connecting, so the speaker side exists by the time the server can send audio; mic
     // frames that arrive before the socket is open are dropped by the handler above.
-    const { input, output } = await audio.start({ rate: RATE, device: match, outputDevice: outputMatch, aec: this.aec ?? undefined })
+    const { input, output, systemEchoCancel } = await audio.start({ rate: RATE, device: match, outputDevice: outputMatch, aec: this.aec ?? undefined })
+    if (systemEchoCancel?.direction === 'mic') {
+      // The backend closed it: the mic is already cancelled by the system, twice would be worse.
+      this.aec = null
+      orca.log(`echo cancellation: the mic is ${systemEchoCancel.node}, already echo-cancelled; ours is off`)
+    } else if (systemEchoCancel) {
+      orca.log(`echo cancellation: the speaker is ${systemEchoCancel.node}, but the mic isn't its cancelled source; ours stays on`)
+    }
 
     this.server = server
     await this.loadAcks()
     await this.connect()
     orca.log(
-      `voice on: chat ${chat.sessionId} (${chat.title}) mode=${this.target.mode} mic=${input ?? 'default'} out=${output ?? 'default'} aec=${this.aec ? 'on' : 'off'}`
+      `voice on: chat ${chat.sessionId} (${chat.title}) mode=${this.target.mode} mic=${input ?? 'default'} out=${output ?? 'default'} aec=${this.aec ? 'on' : systemEchoCancel?.direction === 'mic' ? 'system' : 'off'}`
     )
     this.diagTimer = setInterval(() => orca.log(this.diag.line(this.aec?.stats() ?? null)), DIAG_EVERY_MS)
     this.status('listening')
