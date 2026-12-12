@@ -98,7 +98,7 @@ export default function Panel() {
         <Text weight="semibold">Heard</Text>
         {read(speaking) ? (
           <Text tone="accent" size="sm">
-            Hearing you… the text appears when you pause (live text needs a server update)
+            Hearing you…
           </Text>
         ) : null}
         {read(heard).length === 0 ? (

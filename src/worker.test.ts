@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { shapeForSpeech, spokenPart } from './speech'
-import { dropLeadingWords, voicesUrl } from './worker'
+import { dropLeadingWords, transcriptionsUrl, voicesUrl, wav } from './worker'
 
 test('drops code, tables, URLs and long paths; keeps the prose', () => {
   const md = [
@@ -40,4 +40,12 @@ test('only the part above a --- line is spoken', () => {
 
 test('voices come from the same server as the realtime socket', () => {
   assert.equal(voicesUrl('wss://box.example:8770/v1/realtime?x=1'), 'https://box.example:8770/v1/audio/voices')
+})
+
+test('live text uses the same server, as a WAV the endpoint accepts', () => {
+  assert.equal(transcriptionsUrl('wss://box.example:8770/v1/realtime'), 'https://box.example:8770/v1/audio/transcriptions')
+  const w = wav(Buffer.alloc(4800))
+  assert.equal(w.toString('ascii', 0, 4), 'RIFF')
+  assert.equal(w.readUInt32LE(24), 24000)
+  assert.equal(w.length, 44 + 4800)
 })

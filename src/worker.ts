@@ -6,9 +6,9 @@
 // It runs on the desktop, so the audio is this machine's (PipeWire).
 import type { OrcaWorkerApi } from 'orca/worker'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
-import { appendFileSync, existsSync, writeFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { homedir, tmpdir } from 'node:os'
+import { homedir } from 'node:os'
 import { shapeForSpeech, spokenPart } from './speech'
 import type { VoiceInfo } from './protocol'
 
@@ -332,6 +332,12 @@ class VoiceSession {
   private stopped = false
   private noted = false
   private partial = new Map<string, string>()
+  private live = new LiveAudio()
+  private liveKey: string | null = null
+  private liveTimer: ReturnType<typeof setInterval> | null = null
+  private liveBusy = false
+  private liveSeq = 0
+  private transcribeUrl = ''
 
   async start(): Promise<void> {
     setStatus('connecting')
@@ -365,23 +371,9 @@ class VoiceSession {
     if (source) args.push('--target', source)
     const rec = spawn('pw-cat', [...args, '-'], { stdio: ['ignore', 'pipe', 'ignore'] })
     this.rec = rec
-    // Debug: the last ~2 minutes of mic audio (raw PCM16 24 kHz mono), to check the mic, not the server.
-    const tap = join(tmpdir(), 'voice-chat-mic.raw')
-    let tapBytes = 0
-    try {
-      writeFileSync(tap, '')
-    } catch {
-      /* debugging only */
-    }
+    this.transcribeUrl = transcriptionsUrl(server)
     rec.stdout?.on('data', (chunk: Buffer) => {
-      if (tapBytes < 120 * RATE * 2) {
-        tapBytes += chunk.length
-        try {
-          appendFileSync(tap, chunk)
-        } catch {
-          /* debugging only */
-        }
-      }
+      this.live.add(chunk)
       if (ws.readyState === WebSocket.OPEN)
         ws.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: chunk.toString('base64') }))
     })
@@ -397,6 +389,7 @@ class VoiceSession {
     this.stopped = true
     orca.log(`voice off (${why})`)
     this.reply?.stop()
+    this.endLive()
     this.rec?.kill()
     this.player?.flush()
     try {
@@ -414,6 +407,43 @@ class VoiceSession {
         if (!session) setStatus('off')
       }, 8000)
     } else setStatus('off')
+  }
+
+  // Live text while the user talks. The server only transcribes at the end of a turn, so we
+  // transcribe the turn's audio so far ourselves, every ~0.6 s, through its batch endpoint.
+  private beginLive(): void {
+    if (this.liveKey) return // a pause and resume within one turn: keep going
+    this.liveKey = `live-${++this.liveSeq}`
+    this.live.startTurn()
+    this.liveTimer = setInterval(() => void this.liveTick(), 600)
+  }
+
+  private endLive(): void {
+    if (this.liveTimer) clearInterval(this.liveTimer)
+    this.liveTimer = null
+    this.liveKey = null
+    this.live.endTurn()
+  }
+
+  private async liveTick(): Promise<void> {
+    const key = this.liveKey
+    if (!key || this.liveBusy || !this.transcribeUrl) return
+    const pcm = this.live.turnAudio()
+    if (pcm.length < RATE * 2 * 0.4) return
+    this.liveBusy = true
+    try {
+      const form = new FormData()
+      form.append('file', new Blob([wav(pcm)], { type: 'audio/wav' }), 'live.wav')
+      form.append('model', 'live')
+      const res = await fetch(this.transcribeUrl, { method: 'POST', body: form, signal: AbortSignal.timeout(4000) })
+      const body = (await res.json()) as { text?: string }
+      if (this.liveKey === key && body.text)
+        postPanel('voice.heard', { itemId: key, text: body.text, final: false, at: Date.now() })
+    } catch {
+      /* live text is best effort */
+    } finally {
+      this.liveBusy = false
+    }
   }
 
   private send(ev: Record<string, unknown>): void {
@@ -447,6 +477,7 @@ class VoiceSession {
     switch (ev.type) {
       case 'input_audio_buffer.speech_started':
         postPanel('voice.hearing', { speaking: true })
+        this.beginLive()
         break
       case 'input_audio_buffer.speech_stopped':
         postPanel('voice.hearing', { speaking: false })
@@ -461,7 +492,14 @@ class VoiceSession {
       }
       case 'conversation.item.input_audio_transcription.completed':
         this.partial.delete(String(ev.item_id))
-        postPanel('voice.heard', { itemId: String(ev.item_id), text: String(ev.transcript ?? ''), final: true, at: Date.now() })
+        // The final text replaces the live line for this turn.
+        postPanel('voice.heard', {
+          itemId: this.liveKey ?? String(ev.item_id),
+          text: String(ev.transcript ?? ''),
+          final: true,
+          at: Date.now()
+        })
+        this.endLive()
         void this.onUserTurn(String(ev.item_id), String(ev.transcript ?? ''))
         break
       case 'response.output_audio.delta':
@@ -540,4 +578,68 @@ function wordCount(text: string): number {
 
 export function dropLeadingWords(text: string, n: number): string {
   return text.split(/\s+/).filter(Boolean).slice(n).join(' ').trim()
+}
+
+export function transcriptionsUrl(realtime: string): string {
+  const u = new URL(realtime)
+  u.protocol = u.protocol === 'ws:' ? 'http:' : 'https:'
+  u.pathname = '/v1/audio/transcriptions'
+  u.search = ''
+  return u.toString()
+}
+
+// Mic audio for the live transcript: a short pre-roll (VAD reports speech a little after it
+// starts), then everything until the turn ends; capped so a long turn can't grow without bound.
+class LiveAudio {
+  private pre: Buffer[] = []
+  private preBytes = 0
+  private turn: Buffer[] | null = null
+  private turnBytes = 0
+  private static readonly PRE = RATE * 2 * 0.8
+  private static readonly MAX = RATE * 2 * 45
+
+  add(chunk: Buffer): void {
+    if (this.turn) {
+      if (this.turnBytes < LiveAudio.MAX) {
+        this.turn.push(chunk)
+        this.turnBytes += chunk.length
+      }
+      return
+    }
+    this.pre.push(chunk)
+    this.preBytes += chunk.length
+    while (this.preBytes > LiveAudio.PRE && this.pre.length > 1) this.preBytes -= this.pre.shift()!.length
+  }
+
+  startTurn(): void {
+    this.turn = [...this.pre]
+    this.turnBytes = this.preBytes
+  }
+
+  endTurn(): void {
+    this.turn = null
+    this.turnBytes = 0
+  }
+
+  turnAudio(): Buffer {
+    return this.turn ? Buffer.concat(this.turn) : Buffer.alloc(0)
+  }
+}
+
+export function wav(pcm: Buffer): Buffer {
+  const h = Buffer.alloc(44)
+  h.write('RIFF', 0)
+  h.writeUInt32LE(36 + pcm.length, 4)
+  h.write('WAVE', 8)
+  h.write('fmt ', 12)
+  h.writeUInt32LE(16, 16)
+  h.writeUInt16LE(1, 20)
+  h.writeUInt16LE(1, 22)
+  h.writeUInt32LE(RATE, 24)
+  h.writeUInt32LE(RATE * 2, 28)
+  h.writeUInt16LE(2, 32)
+  h.writeUInt16LE(16, 34)
+  h.write('data', 36)
+  h.writeUInt32LE(pcm.length, 40)
+  return Buffer.concat([h, pcm])
 }
