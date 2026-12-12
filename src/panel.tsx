@@ -1,10 +1,11 @@
 // Pick the voice: first the TTS model (the server's backend), then a voice it offers.
-import { Box, Button, Select, Text, atom, h, plugin, read, set, settings, type PanelContext } from 'orca'
+import { Box, Button, Select, Switch, Text, atom, h, plugin, read, set, settings, type PanelContext } from 'orca'
 import type { BackendInfo, VoiceInfo } from './protocol'
 
 const voices = atom<VoiceInfo[]>([])
 const backendInfo = atom<BackendInfo[]>([])
 const push = atom(false)
+const patience = atom('patient')
 const current = atom('')
 const backend = atom('')
 const error = atom('')
@@ -45,8 +46,10 @@ async function choose(id: string): Promise<void> {
 
 export function setup(ctx: PanelContext): void {
   void settings.get('turnTaking').then((v) => set(push, v === 'push'))
+  void settings.get('patience').then((v) => set(patience, typeof v === 'string' ? v : 'patient'))
   ctx.subscriptions.push(settings.onDidChange(({ key }) => {
     if (key === 'turnTaking') void settings.get('turnTaking').then((v) => set(push, v === 'push'))
+    if (key === 'patience') void settings.get('patience').then((v) => set(patience, typeof v === 'string' ? v : 'patient'))
   }))
   void load().catch((e: unknown) => set(error, e instanceof Error ? e.message : String(e)))
   void plugin.request('voice.state', {}).then((s) => (set(on, s.on), set(chat, s.chat)))
@@ -96,6 +99,21 @@ export default function Panel() {
           {read(push) ? 'Ctrl+Alt+V on/off · Ctrl+Alt+Space talk, then again to send' : 'Shortcut: Ctrl+Alt+V'}
         </Text>
       </Box>
+      <Select
+        label="Patience"
+        value={read(patience)}
+        options={[
+          { value: 'snappy', label: 'Snappy: answers fast, may cut you off' },
+          { value: 'normal', label: 'Normal' },
+          { value: 'patient', label: 'Patient: waits through pauses' }
+        ]}
+        onChange={(v) => (set(patience, v), void settings.set('patience', v))}
+      />
+      <Switch
+        label="Push to talk (Ctrl+Alt+Space)"
+        checked={read(push)}
+        onChange={(v) => (set(push, v), void settings.set('turnTaking', v ? 'push' : 'auto'))}
+      />
       <Select
         label="Voice model"
         value={b}
