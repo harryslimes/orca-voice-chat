@@ -5,13 +5,14 @@
 //   the chat's reply (read back with `orca agent read`) -> server -> headset.
 // It runs on the desktop, so the audio is this machine's (PipeWire).
 import type { OrcaWorkerApi } from 'orca/worker'
-import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { shapeForSpeech, spokenPart } from './speech'
 import type { BackendInfo, VoiceInfo } from './protocol'
+import { createAudioBackend, type AudioBackend } from './audio'
 
 const RATE = 24000
 const STATUS_ID = 'voice'
@@ -350,42 +351,6 @@ async function findChat(cli: string): Promise<Chat> {
   throw new Error(`No chat in ${ctx.displayName}`)
 }
 
-// ---------------------------------------------------------------- audio
-
-async function pwNode(kind: 'sources' | 'sinks', match: string): Promise<string | null> {
-  if (!match) return null
-  try {
-    const out = await run('pactl', ['list', kind, 'short'])
-    const m = match.toLowerCase()
-    const line = out
-      .split('\n')
-      .map((l) => l.split('\t'))
-      .find((cols) => cols[1] && !cols[1].endsWith('.monitor') && cols[1].toLowerCase().includes(m))
-    return line ? line[1] : null
-  } catch {
-    return null
-  }
-}
-
-class Player {
-  private proc: ChildProcess | null = null
-  constructor(private readonly target: string | null) {}
-  write(pcm: Buffer): void {
-    if (!this.proc || this.proc.exitCode !== null) {
-      const args = ['--playback', '--raw', '--rate', String(RATE), '--channels', '1', '--format', 's16', '--latency', '60ms']
-      if (this.target) args.push('--target', this.target)
-      this.proc = spawn('pw-cat', [...args, '-'], { stdio: ['pipe', 'ignore', 'ignore'] })
-      this.proc.stdin?.on('error', () => undefined)
-    }
-    this.proc.stdin?.write(pcm)
-  }
-  // Barge-in: drop whatever is still buffered.
-  flush(): void {
-    this.proc?.kill('SIGKILL')
-    this.proc = null
-  }
-}
-
 // ---------------------------------------------------------------- one reply
 
 class ReplyTracker {
@@ -491,8 +456,7 @@ class VoiceSession {
   chat: Chat | null = null
   cli = 'orca'
   private ws: WebSocket | null = null
-  private rec: ChildProcess | null = null
-  private player: Player | null = null
+  private audio: AudioBackend | null = null
   private reply: ReplyTracker | null = null
   // The server's full transcript per turn, recorded the moment it arrives (before the slow send).
   private heard = new Map<string, string>()
@@ -525,29 +489,27 @@ class VoiceSession {
     if (!server) throw new Error('Set the voice server URL in Settings → Plugins → Voice chat')
     const voice = await setting('voice', DEFAULT_VOICE)
     const match = await setting('deviceMatch', '')
-    const [source, sink] = await Promise.all([pwNode('sources', match), pwNode('sinks', match)])
-    this.player = new Player(sink)
+    const audio = createAudioBackend()
+    this.audio = audio
+    this.transcribeUrl = transcriptionsUrl(server)
+    audio.on('mic', (frame) => {
+      this.live.add(frame)
+      if (this.push && !this.talking) return
+      const ws = this.ws
+      if (ws && ws.readyState === WebSocket.OPEN)
+        ws.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: frame.toString('base64') }))
+    })
+    audio.on('ended', (reason) => {
+      if (!this.stopped) this.stop('error', reason)
+    })
+    // Before connecting, so the speaker side exists by the time the server can send audio; mic
+    // frames that arrive before the socket is open are dropped by the handler above.
+    const { input, output } = await audio.start({ rate: RATE, device: match })
 
     this.server = server
     await this.loadAcks()
     await this.connect()
-
-    const args = ['--record', '--raw', '--rate', String(RATE), '--channels', '1', '--format', 's16', '--latency', '20ms']
-    if (source) args.push('--target', source)
-    const rec = spawn('pw-cat', [...args, '-'], { stdio: ['ignore', 'pipe', 'ignore'] })
-    this.rec = rec
-    this.transcribeUrl = transcriptionsUrl(server)
-    rec.stdout?.on('data', (chunk: Buffer) => {
-      this.live.add(chunk)
-      if (this.push && !this.talking) return
-      const ws = this.ws
-      if (ws && ws.readyState === WebSocket.OPEN)
-        ws.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: chunk.toString('base64') }))
-    })
-    rec.on('exit', (code) => {
-      if (!this.stopped) this.stop('error', `Microphone stopped (pw-cat exit ${code})`)
-    })
-    orca.log(`voice on: chat ${this.chat.sessionId} (${this.chat.title}) mic=${source ?? 'default'} out=${sink ?? 'default'}`)
+    orca.log(`voice on: chat ${this.chat.sessionId} (${this.chat.title}) mic=${input ?? 'default'} out=${output ?? 'default'}`)
     setStatus('listening', this.chat.title)
   }
 
@@ -581,7 +543,7 @@ class VoiceSession {
   private async reconnect(): Promise<void> {
     this.ws = null
     this.reply?.stop()
-    this.player?.flush()
+    this.audio?.flush()
     this.endLive()
     this.serverPartials = false
     this.talking = false
@@ -610,8 +572,7 @@ class VoiceSession {
     orca.log(`voice off (${why})`)
     this.reply?.stop()
     this.endLive()
-    this.rec?.kill()
-    this.player?.flush()
+    this.audio?.stop()
     try {
       this.ws?.close()
     } catch {
@@ -702,7 +663,7 @@ class VoiceSession {
   }
 
   private playAck(pcm: Buffer): void {
-    this.player?.write(pcm)
+    this.audio?.play(pcm)
     setStatus('speaking', this.chat?.title)
   }
 
@@ -733,7 +694,7 @@ class VoiceSession {
 
   talkPress(): string {
     if (!this.talking) {
-      this.player?.flush() // talking over a reply stops it
+      this.audio?.flush() // talking over a reply stops it
       this.send({ type: 'input_audio_buffer.clear' })
       this.talking = true
       this.beginLive()
@@ -832,13 +793,13 @@ class VoiceSession {
         break
       case 'response.output_audio.delta':
       case 'response.audio.delta':
-        if (ev.delta) this.player?.write(Buffer.from(String(ev.delta), 'base64'))
+        if (ev.delta) this.audio?.play(Buffer.from(String(ev.delta), 'base64'))
         break
       case 'response.done':
         if (!this.reply || this.reply.cancelled) setStatus('listening', this.chat?.title)
         break
       case 'external.reply.interrupted':
-        this.player?.flush()
+        this.audio?.flush()
         if (this.reply && this.reply.itemId === ev.item_id) this.reply.stop()
         setStatus('listening', this.chat?.title)
         break
