@@ -532,6 +532,18 @@ class VoiceSession {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(ev))
   }
 
+  private acked = new Set<string>()
+
+  // A short phrase so the wait for the agent doesn't read as "it didn't hear me". It is spoken as
+  // the start of this turn's reply; the agent's answer follows on.
+  private ack(itemId: string): void {
+    if (this.acked.has(itemId) || !this.ackPhrases.length) return
+    this.acked.add(itemId)
+    if (this.acked.size > 50) this.acked.delete(this.acked.values().next().value as string)
+    const phrase = pickAck(this.ackPhrases)
+    if (phrase) this.replyDelta(itemId, `${phrase} `)
+  }
+
   async loadAcks(): Promise<void> {
     const on = await setting('acknowledge', true)
     const text = await setting('ackPhrases', DEFAULT_ACKS.join('\n'))
@@ -619,6 +631,10 @@ class VoiceSession {
         postPanel('voice.heard', { itemId: this.liveKey ?? id, text: so_far, final: false, at: Date.now() })
         break
       }
+      case 'input_audio_buffer.committed':
+        // The turn has ended; its transcript follows once the server has transcribed it.
+        if (ev.item_id) this.ack(String(ev.item_id))
+        break
       case 'conversation.item.input_audio_transcription.completed':
         this.partial.delete(String(ev.item_id))
         // The final text replaces the live line for this turn.
@@ -669,12 +685,9 @@ class VoiceSession {
       this.alreadySent = null
     }
     if (!text) return
-    // An agent takes seconds to answer, and the send itself about one: acknowledge the moment the
-    // turn ends so the silence doesn't read as "it didn't hear me".
-    if (this.ackPhrases.length) {
-      const phrase = pickAck(this.ackPhrases)
-      if (phrase) this.replyDelta(itemId, `${phrase} `)
-    }
+    // Acknowledge now unless we already did at the turn's end (committed comes ~1 s before the
+    // transcript, while the server transcribes).
+    if (!this.acked.has(itemId)) this.ack(itemId)
     const busy = this.reply !== null && !this.reply.cancelled
     this.reply?.stop()
     setStatus('sending', this.chat.title)
