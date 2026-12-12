@@ -1,0 +1,437 @@
+// Voice mode for Orca chats. The voice server (OpenAI-Realtime-compatible, in
+// its ?agent=external mode) does turn detection, transcription and speech; the
+// Orca chat's own agent writes the replies. This worker is the glue:
+//   headset mic -> server; finished turn -> `orca agent send` into the chat;
+//   the chat's reply (read back with `orca agent read`) -> server -> headset.
+// It runs on the desktop, so the audio is this machine's (PipeWire).
+import type { OrcaWorkerApi } from 'orca/worker'
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { shapeForSpeech } from './speech'
+
+const RATE = 24000
+const STATUS_ID = 'voice'
+const POLL_MS = 700
+const REPLY_TIMEOUT_MS = 15 * 60 * 1000
+
+type Chat = { sessionId: string; title: string; envArgs: string[]; agent: string }
+type ReadEntry = { kind: string; role?: string | null; text?: string }
+
+let orca: OrcaWorkerApi
+let session: VoiceSession | null = null
+
+export default function activate(api: OrcaWorkerApi): void {
+  orca = api
+  setStatus('off')
+  orca.commands.register('voice-chat.toggle', async () => {
+    if (session) {
+      session.stop('stopped')
+      return 'Voice off'
+    }
+    try {
+      const s = new VoiceSession()
+      session = s
+      await s.start()
+      return `Voice on: ${s.chat?.title ?? ''}`
+    } catch (err) {
+      session?.stop('error')
+      const msg = err instanceof Error ? err.message : String(err)
+      void orca.host.call('notifications.show', { title: 'Voice chat', body: msg })
+      return `Voice failed: ${msg}`
+    }
+  })
+}
+
+export function deactivate(): void {
+  session?.stop('stopped')
+}
+
+type Status = 'off' | 'connecting' | 'listening' | 'sending' | 'thinking' | 'speaking' | 'error'
+
+function setStatus(status: Status, title = '', detail = ''): void {
+  const label: Record<Status, string> = {
+    off: 'Voice',
+    connecting: 'Voice: connecting',
+    listening: 'Voice: listening',
+    sending: 'Voice: sending',
+    thinking: 'Voice: waiting for reply',
+    speaking: 'Voice: speaking',
+    error: 'Voice: error'
+  }
+  const tone =
+    status === 'off' ? 'neutral' : status === 'error' ? 'danger' : status === 'speaking' ? 'success' : 'accent'
+  void orca.host
+    .call('statusBar.update', {
+      id: STATUS_ID,
+      text: title && status !== 'off' ? `${label[status]} · ${title.slice(0, 32)}` : label[status],
+      tone,
+      icon: status === 'off' ? 'play' : 'stop',
+      tooltip: detail || (status === 'off' ? 'Start voice mode in the focused workspace’s chat' : 'Stop voice mode')
+    })
+    .catch(() => undefined)
+}
+
+// ---------------------------------------------------------------- settings
+
+async function setting<T>(key: string, fallback: T): Promise<T> {
+  try {
+    const v = (await orca.settings.get(key)) as T | undefined
+    return v === undefined || v === null || v === '' ? fallback : v
+  } catch {
+    return fallback
+  }
+}
+
+function cliPath(configured: string): string {
+  if (configured) return configured
+  if (process.env.ORCA_CLI_COMMAND) return process.env.ORCA_CLI_COMMAND
+  const udp = process.env.ORCA_USER_DATA_PATH
+  if (udp && existsSync(join(udp, 'linux-orca-cli-shim', 'orca'))) return join(udp, 'linux-orca-cli-shim', 'orca')
+  const local = join(homedir(), '.local', 'bin', 'orca-ide')
+  return existsSync(local) ? local : 'orca'
+}
+
+// ---------------------------------------------------------------- orca CLI
+
+function run(cmd: string, args: string[], timeoutMs = 20000): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err && !stdout) reject(new Error(`${args.slice(0, 2).join(' ')}: ${stderr || err.message}`.trim()))
+      else resolve(stdout)
+    })
+  })
+}
+
+async function orcaJson<T>(cli: string, args: string[], timeoutMs?: number): Promise<T> {
+  const out = await run(cli, [...args, '--json'], timeoutMs)
+  const parsed = JSON.parse(out) as { ok: boolean; result?: T; error?: { code?: string; message?: string } }
+  if (!parsed.ok) throw new Error(parsed.error?.message ?? parsed.error?.code ?? 'orca command failed')
+  return parsed.result as T
+}
+
+type ListedAgent = {
+  orcaSessionId?: string
+  kind: string
+  agent: string
+  state?: string
+  worktreeId?: string
+  title?: string
+  updatedAt?: number
+}
+
+// The chat to talk to: the most recently active chat in the focused workspace,
+// on whichever Orca host that workspace lives.
+async function findChat(cli: string): Promise<Chat> {
+  const ctx = await orca.host.call('workspace.readContext')
+  if (!ctx?.workspaceId) throw new Error('Open a workspace with a chat first')
+  const { workspaces } = await orca.host.call('workspace.list', {})
+  const ws = workspaces.find((w) => w.id === ctx.workspaceId)
+  const hostId = ws?.hostId ?? 'local'
+  const envArgs = hostId.startsWith('runtime:') ? ['--environment', hostId.slice('runtime:'.length)] : []
+  const { agents } = await orcaJson<{ agents: ListedAgent[] }>(cli, ['agent', 'list', ...envArgs])
+  const path = ws?.path
+  const chats = agents.filter(
+    (a) =>
+      a.kind === 'chat' &&
+      a.orcaSessionId &&
+      (a.worktreeId === ctx.workspaceId || (path !== undefined && a.worktreeId?.endsWith(`::${path}`)))
+  )
+  if (!chats.length) throw new Error(`No chat in ${ctx.displayName}`)
+  chats.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+  const c = chats[0]
+  return { sessionId: c.orcaSessionId as string, title: c.title || ctx.displayName, envArgs, agent: c.agent }
+}
+
+// ---------------------------------------------------------------- audio
+
+async function pwNode(kind: 'sources' | 'sinks', match: string): Promise<string | null> {
+  if (!match) return null
+  try {
+    const out = await run('pactl', ['list', kind, 'short'])
+    const m = match.toLowerCase()
+    const line = out
+      .split('\n')
+      .map((l) => l.split('\t'))
+      .find((cols) => cols[1] && !cols[1].endsWith('.monitor') && cols[1].toLowerCase().includes(m))
+    return line ? line[1] : null
+  } catch {
+    return null
+  }
+}
+
+class Player {
+  private proc: ChildProcess | null = null
+  constructor(private readonly target: string | null) {}
+  write(pcm: Buffer): void {
+    if (!this.proc || this.proc.exitCode !== null) {
+      const args = ['--playback', '--rate', String(RATE), '--channels', '1', '--format', 's16', '--latency', '60ms']
+      if (this.target) args.push('--target', this.target)
+      this.proc = spawn('pw-cat', [...args, '-'], { stdio: ['pipe', 'ignore', 'ignore'] })
+      this.proc.stdin?.on('error', () => undefined)
+    }
+    this.proc.stdin?.write(pcm)
+  }
+  // Barge-in: drop whatever is still buffered.
+  flush(): void {
+    this.proc?.kill('SIGKILL')
+    this.proc = null
+  }
+}
+
+// ---------------------------------------------------------------- one reply
+
+class ReplyTracker {
+  cancelled = false
+  private spoken = new Map<number, number>()
+  private sawUser = false
+  private timer: ReturnType<typeof setTimeout> | null = null
+  private readonly startedAt = Date.now()
+
+  constructor(
+    private readonly s: VoiceSession,
+    readonly itemId: string,
+    private readonly sentText: string
+  ) {}
+
+  start(): void {
+    this.schedule(POLL_MS)
+  }
+
+  stop(): void {
+    this.cancelled = true
+    if (this.timer) clearTimeout(this.timer)
+  }
+
+  private schedule(ms: number): void {
+    this.timer = setTimeout(() => void this.poll(), ms)
+  }
+
+  private async poll(): Promise<void> {
+    if (this.cancelled) return
+    let state: string | undefined
+    let entries: ReadEntry[] = []
+    try {
+      const r = await orcaJson<{ state?: string; entries: ReadEntry[] }>(this.s.cli, [
+        'agent',
+        'read',
+        '--id',
+        this.s.chat!.sessionId,
+        '--limit',
+        '40',
+        ...this.s.chat!.envArgs
+      ])
+      state = r.state
+      entries = r.entries ?? []
+    } catch (err) {
+      orca.log(`read failed: ${String(err)}`)
+    }
+    if (this.cancelled) return
+    // Our message is the last user message with this text; the reply is what follows it.
+    let at = -1
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const e = entries[i]
+      if (e.kind === 'message' && e.role === 'user' && (e.text ?? '').trim() === this.sentText.trim()) {
+        at = i
+        break
+      }
+    }
+    // Orca may store the message slightly differently (whitespace, a steer marker): after a few
+    // seconds, settle for the newest user message.
+    if (at < 0 && Date.now() - this.startedAt > 5000) {
+      for (let i = entries.length - 1; i >= 0; i--) {
+        if (entries[i].kind === 'message' && entries[i].role === 'user') {
+          at = i
+          break
+        }
+      }
+    }
+    if (at >= 0) {
+      this.sawUser = true
+      for (let i = at + 1; i < entries.length; i++) {
+        const e = entries[i]
+        if (e.kind !== 'message' || e.role !== 'assistant' || !e.text) continue
+        const rel = i - at
+        const done = this.spoken.get(rel) ?? 0
+        if (e.text.length > done) {
+          this.spoken.set(rel, e.text.length)
+          const piece = shapeForSpeech(e.text.slice(done))
+          if (piece) this.s.replyDelta(this.itemId, `${piece} `)
+        }
+      }
+    }
+    const finished = this.sawUser && state !== undefined && state !== 'working'
+    if (finished || Date.now() - this.startedAt > REPLY_TIMEOUT_MS) {
+      this.s.replyDone(this.itemId)
+      this.cancelled = true
+      return
+    }
+    this.schedule(POLL_MS)
+  }
+}
+
+// ---------------------------------------------------------------- session
+
+class VoiceSession {
+  chat: Chat | null = null
+  cli = 'orca'
+  private ws: WebSocket | null = null
+  private rec: ChildProcess | null = null
+  private player: Player | null = null
+  private reply: ReplyTracker | null = null
+  private cancelled = new Map<string, string>() // item -> text already sent for it
+  private sent = new Map<string, string>()
+  private stopped = false
+
+  async start(): Promise<void> {
+    setStatus('connecting')
+    this.cli = cliPath(await setting('cliPath', ''))
+    this.chat = await findChat(this.cli)
+    const server = await setting('serverUrl', '')
+    if (!server) throw new Error('Set the voice server URL in Settings → Plugins → Voice chat')
+    const voice = await setting('voice', '')
+    const match = await setting('deviceMatch', '')
+    const [source, sink] = await Promise.all([pwNode('sources', match), pwNode('sinks', match)])
+    this.player = new Player(sink)
+
+    const url = new URL(server)
+    url.searchParams.set('agent', 'external')
+    if (voice) url.searchParams.set('voice', voice)
+    const ws = new WebSocket(url)
+    this.ws = ws
+    await new Promise<void>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error(`No answer from ${url.host}`)), 10000)
+      ws.addEventListener('open', () => (clearTimeout(t), resolve()), { once: true })
+      ws.addEventListener('error', () => (clearTimeout(t), reject(new Error(`Can't reach ${url.host}`))), {
+        once: true
+      })
+    })
+    ws.addEventListener('message', (ev) => this.onMessage(String(ev.data)))
+    ws.addEventListener('close', () => {
+      if (!this.stopped) this.stop('error', 'The voice server closed the connection')
+    })
+
+    const args = ['--record', '--rate', String(RATE), '--channels', '1', '--format', 's16', '--latency', '20ms']
+    if (source) args.push('--target', source)
+    const rec = spawn('pw-cat', [...args, '-'], { stdio: ['ignore', 'pipe', 'ignore'] })
+    this.rec = rec
+    rec.stdout?.on('data', (chunk: Buffer) => {
+      if (ws.readyState === WebSocket.OPEN)
+        ws.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: chunk.toString('base64') }))
+    })
+    rec.on('exit', (code) => {
+      if (!this.stopped) this.stop('error', `Microphone stopped (pw-cat exit ${code})`)
+    })
+    orca.log(`voice on: chat ${this.chat.sessionId} (${this.chat.title}) mic=${source ?? 'default'} out=${sink ?? 'default'}`)
+    setStatus('listening', this.chat.title)
+  }
+
+  stop(why: 'stopped' | 'error', detail = ''): void {
+    if (this.stopped) return
+    this.stopped = true
+    this.reply?.stop()
+    this.rec?.kill()
+    this.player?.flush()
+    try {
+      this.ws?.close()
+    } catch {
+      /* already closed */
+    }
+    if (session === this) session = null
+    if (why === 'error') {
+      orca.log(`voice error: ${detail}`)
+      setStatus('error', '', detail)
+      if (detail) void orca.host.call('notifications.show', { title: 'Voice chat', body: detail }).catch(() => undefined)
+      setTimeout(() => {
+        if (!session) setStatus('off')
+      }, 8000)
+    } else setStatus('off')
+  }
+
+  private send(ev: Record<string, unknown>): void {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(ev))
+  }
+
+  replyDelta(itemId: string, delta: string): void {
+    setStatus('speaking', this.chat?.title)
+    this.send({ type: 'external.reply.delta', item_id: itemId, delta })
+  }
+
+  replyDone(itemId: string): void {
+    this.send({ type: 'external.reply.done', item_id: itemId })
+  }
+
+  private onMessage(raw: string): void {
+    let ev: Record<string, any>
+    try {
+      ev = JSON.parse(raw)
+    } catch {
+      return
+    }
+    switch (ev.type) {
+      case 'conversation.item.input_audio_transcription.completed':
+        void this.onUserTurn(String(ev.item_id), String(ev.transcript ?? ''))
+        break
+      case 'response.output_audio.delta':
+      case 'response.audio.delta':
+        if (ev.delta) this.player?.write(Buffer.from(String(ev.delta), 'base64'))
+        break
+      case 'response.done':
+        if (!this.reply || this.reply.cancelled) setStatus('listening', this.chat?.title)
+        break
+      case 'external.reply.interrupted':
+        this.player?.flush()
+        if (this.reply && this.reply.itemId === ev.item_id) this.reply.stop()
+        setStatus('listening', this.chat?.title)
+        break
+      case 'external.turn.cancelled': {
+        const id = String(ev.item_id)
+        this.cancelled.set(id, this.sent.get(id) ?? '')
+        if (this.reply?.itemId === id) this.reply.stop()
+        break
+      }
+      case 'error':
+        if (ev.error?.code !== 'turn_not_waiting') orca.log(`server error: ${JSON.stringify(ev.error ?? ev)}`)
+        break
+    }
+  }
+
+  private async onUserTurn(itemId: string, transcript: string): Promise<void> {
+    let text = transcript.trim()
+    if (!text || !this.chat) return
+    // The server re-sends the whole utterance after cancelling a turn the user kept talking in;
+    // if the first part already went to the chat, send only the rest.
+    for (const [id, already] of this.cancelled) {
+      if (already && text.toLowerCase().startsWith(already.toLowerCase())) text = text.slice(already.length).trim()
+      this.cancelled.delete(id)
+    }
+    if (!text) return
+    const busy = this.reply !== null && !this.reply.cancelled
+    this.reply?.stop()
+    setStatus('sending', this.chat.title)
+    try {
+      await orcaJson(this.cli, [
+        'agent',
+        'send',
+        '--id',
+        this.chat.sessionId,
+        '--text',
+        text,
+        ...(busy ? ['--now'] : []),
+        ...this.chat.envArgs
+      ])
+    } catch (err) {
+      orca.log(`send failed: ${String(err)}`)
+      this.replyDelta(itemId, "Sorry, I couldn't send that to the chat.")
+      this.replyDone(itemId)
+      return
+    }
+    this.sent.set(itemId, text)
+    if (this.stopped) return
+    setStatus('thinking', this.chat.title)
+    const tracker = new ReplyTracker(this, itemId, text)
+    this.reply = tracker
+    tracker.start()
+  }
+}

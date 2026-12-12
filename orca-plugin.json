@@ -1,0 +1,77 @@
+{
+  "manifestVersion": 2,
+  "id": "voice-chat",
+  "name": "Voice chat",
+  "version": "0.1.0",
+  "description": "Talk to the focused workspace's chat through a headset; replies are spoken by an OpenAI-Realtime-compatible voice server.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "notifications:show"
+    }
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "voice-chat.toggle",
+        "title": "Voice chat: start or stop"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "voice-chat.toggle",
+        "key": "Mod+Alt+V"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "voice",
+        "text": "Voice",
+        "icon": "play",
+        "tooltip": "Start voice mode in the focused workspace's chat",
+        "command": "voice-chat.toggle"
+      }
+    ],
+    "settings": [
+      {
+        "key": "serverUrl",
+        "title": "Voice server",
+        "description": "Realtime WebSocket URL (wss://\u2026/v1/realtime). ?agent=external is added.",
+        "type": "string",
+        "default": "wss://gx10-224c.taild40423.ts.net:8770/v1/realtime"
+      },
+      {
+        "key": "voice",
+        "title": "Voice",
+        "description": "A voice id from the server's /v1/audio/voices; empty for its default.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "deviceMatch",
+        "title": "Audio device",
+        "description": "Part of the headset's PipeWire name (e.g. Arctis); empty for the system default mic and speaker.",
+        "type": "string",
+        "default": "Arctis"
+      },
+      {
+        "key": "cliPath",
+        "title": "Orca CLI",
+        "description": "Path to the orca CLI; empty to find it.",
+        "type": "string",
+        "default": ""
+      }
+    ]
+  }
+}

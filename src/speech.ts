@@ -1,0 +1,45 @@
+// Turns an agent's markdown reply into something worth hearing. Code, tables,
+// URLs and paths read aloud character by character are noise; the chat window
+// still shows them in full.
+
+const FENCE = /```[\s\S]*?(```|$)/g
+const LINK = /\[([^\]]+)\]\([^)]+\)/g
+const URL = /\bhttps?:\/\/\S+/g
+const INLINE_CODE = /`([^`]*)`/g
+const PATHISH = /(?:~|\.{1,2})?(?:\/[\w.@-]+){2,}\/?(?::\d+)?/g
+
+export function shapeForSpeech(markdown: string): string {
+  let text = markdown.replace(FENCE, ' ')
+  text = text
+    .split('\n')
+    .filter((line) => !/^\s*\|/.test(line)) // table rows
+    .map((line) =>
+      line
+        .replace(/^\s{0,3}#{1,6}\s+/, '') // headings
+        .replace(/^\s*>\s?/, '') // quotes
+        .replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '') // list markers
+    )
+    .join('\n')
+  text = text
+    .replace(LINK, '$1')
+    .replace(URL, ' ')
+    .replace(INLINE_CODE, (_m, inner: string) =>
+      inner.length <= 32 && !inner.includes('/') ? inner : ' '
+    )
+    .replace(PATHISH, (p) => {
+      const last = p.replace(/\/$/, '').replace(/:\d+$/, '').split('/').pop() ?? ''
+      return last
+    })
+    .replace(/\*\*|__|~~/g, '')
+    .replace(/(^|\s)[*_](\S[^*_]*\S|\S)[*_](?=\s|[.,;:!?]|$)/g, '$1$2')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{2,}/g, '\n')
+  // A line break mid-sentence would make TTS pause oddly; keep paragraph breaks as sentence ends.
+  return text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => (/[.!?:;]$/.test(l) ? l : `${l}.`))
+    .join(' ')
+    .trim()
+}
