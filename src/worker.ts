@@ -57,7 +57,7 @@ export function voicesUrl(realtime: string): string {
   return u.toString()
 }
 
-function postPanel(event: 'voice.heard' | 'voice.hearing', payload: any): void {
+function postPanel(event: 'voice.heard' | 'voice.hearing' | 'voice.heard.dropped', payload: any): void {
   void Promise.resolve(orca.panels.post(event, payload)).catch(() => undefined)
 }
 
@@ -336,6 +336,7 @@ class VoiceSession {
   private liveKey: string | null = null
   private liveTimer: ReturnType<typeof setInterval> | null = null
   private liveBusy = false
+  private liveDrop: ReturnType<typeof setTimeout> | null = null
   private liveSeq = 0
   private transcribeUrl = ''
 
@@ -419,6 +420,8 @@ class VoiceSession {
   }
 
   private endLive(): void {
+    if (this.liveDrop) clearTimeout(this.liveDrop)
+    this.liveDrop = null
     if (this.liveTimer) clearInterval(this.liveTimer)
     this.liveTimer = null
     this.liveKey = null
@@ -476,11 +479,21 @@ class VoiceSession {
       orca.log(`${ev.type}${ev.transcript ? `: ${ev.transcript}` : ''}`)
     switch (ev.type) {
       case 'input_audio_buffer.speech_started':
+        if (this.liveDrop) clearTimeout(this.liveDrop)
         postPanel('voice.hearing', { speaking: true })
         this.beginLive()
         break
       case 'input_audio_buffer.speech_stopped':
         postPanel('voice.hearing', { speaking: false })
+        // The server drops some turns without a transcript (our own speech echoing back, noise).
+        // If no final text follows, our live line was never a turn: take it down.
+        if (this.liveDrop) clearTimeout(this.liveDrop)
+        this.liveDrop = setTimeout(() => {
+          const key = this.liveKey
+          if (!key) return
+          this.endLive()
+          postPanel('voice.heard.dropped', { itemId: key })
+        }, 2500)
         break
       case 'conversation.item.input_audio_transcription.delta': {
         // Live partials, if the server sends them: append to what we have for this turn.

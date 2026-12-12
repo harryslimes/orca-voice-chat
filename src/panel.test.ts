@@ -15,3 +15,14 @@ test('a heard transcript shows in the Heard box', async () => {
   assert.ok(JSON.stringify(p.tree()).includes('hello there'), JSON.stringify(p.tree()).slice(0, 2000))
   p.unmount()
 })
+
+test('a live line the server drops goes back to the last real turn', async () => {
+  const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: requests as never }) })
+  await p.post('voice.heard', { itemId: 'a', text: 'first turn', final: true, at: 1 })
+  await p.post('voice.heard', { itemId: 'live-2', text: 'echo of the reply', final: false, at: 2 })
+  await p.post('voice.heard.dropped', { itemId: 'live-2' })
+  await p.settled()
+  const tree = JSON.stringify(p.tree())
+  assert.ok(tree.includes('first turn') && !tree.includes('echo of the reply'), tree.slice(0, 1500))
+  p.unmount()
+})

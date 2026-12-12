@@ -11,6 +11,7 @@ const chat = atom('')
 type Heard = { itemId: string; text: string; final: boolean; at: number }
 // Only the turn in progress, or the last one: the chat already keeps the history.
 const heard = atom<Heard | null>(null)
+const lastFinal = atom<Heard | null>(null)
 const speaking = atom(false)
 
 // Labels for the backends this server has; an unknown one shows its own name.
@@ -45,8 +46,13 @@ export function setup(ctx: PanelContext): void {
   ctx.subscriptions.push(plugin.on('voice.state', (s) => (set(on, s.on), set(chat, s.chat))))
   ctx.subscriptions.push(plugin.on('voice.hearing', (h) => set(speaking, h.speaking)))
   ctx.subscriptions.push(
+    plugin.on('voice.heard.dropped', (d) => {
+      if (read(heard)?.itemId === d.itemId) set(heard, read(lastFinal))
+    })
+  )
+  ctx.subscriptions.push(
     plugin.on('voice.heard', (h) =>
-      set(heard, h)
+      (set(heard, h), h.final ? set(lastFinal, h) : undefined)
     )
   )
 }

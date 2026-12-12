@@ -14,5 +14,7 @@ declare module 'orca' {
     // partials, when the server sends them), true once the turn is transcribed.
     'voice.heard': { itemId: string; text: string; final: boolean; at: number }
     'voice.hearing': { speaking: boolean }
+    // A live line that never became a turn (the server dropped it as echo or noise).
+    'voice.heard.dropped': { itemId: string }
   }
 }
