@@ -1,6 +1,7 @@
 import { assert, test } from 'orca/testing'
 import { shapeForSpeech, spokenPart } from './speech'
 import { classifyTurn, dropLeadingWords, pickAck, sttModelsUrl, transcriptionsUrl, voicesUrl, wav } from './worker'
+import { SETUP_MESSAGE, formatServerTest, formatServerTestError, parseServerUrl, serverSetupError } from './server'
 import { NO_STT_CHOICE, parseSttModels, sttErrorNotice, sttModelInUse } from './stt'
 
 test('drops code, tables, URLs and long paths; keeps the prose', () => {
@@ -28,7 +29,7 @@ test('keeps short inline code and plain sentences', () => {
 test('a continued turn sends only the words past what the chat already has', () => {
   // The re-transcription changed a word ("were at" -> "worked at"); counting words still lines up.
   assert.equal(
-    dropLeadingWords('Yeah, it was your Samantha. Oh yeah, it worked at that time.', 5),
+    dropLeadingWords('Yeah, it was your Maria. Oh yeah, it worked at that time.', 5),
     'Oh yeah, it worked at that time.'
   )
   assert.equal(dropLeadingWords('Same words again.', 3), '')
@@ -131,4 +132,29 @@ test('model errors are worded for the panel; other errors are not model errors',
 test('the model in use is read from session events', () => {
   assert.equal(sttModelInUse({ session: { audio: { input: { transcription: { model: 'cohere-2' } } } } }), 'cohere-2')
   assert.equal(sttModelInUse({ session: {} }), '')
+})
+
+test('an empty or blank server URL fails fast with the setup message', () => {
+  assert.equal(serverSetupError(''), SETUP_MESSAGE)
+  assert.equal(serverSetupError('   '), SETUP_MESSAGE)
+  assert.equal(serverSetupError('wss://voice.example:8770/v1/realtime'), null)
+  assert.ok(SETUP_MESSAGE.includes('Voice server'))
+})
+
+test('a typed server URL must be ws or wss', () => {
+  assert.deepEqual(parseServerUrl(' wss://voice.example:8770/v1/realtime '), { url: 'wss://voice.example:8770/v1/realtime' })
+  assert.ok('error' in parseServerUrl(''))
+  assert.ok('error' in parseServerUrl('voice.example'))
+  assert.ok('error' in parseServerUrl('https://voice.example/'))
+})
+
+test('the connection test asks the voices endpoint and words the outcome', () => {
+  assert.equal(voicesUrl('wss://voice.example:8770/v1/realtime?agent=external'), 'https://voice.example:8770/v1/audio/voices')
+  assert.equal(voicesUrl('ws://voice.example:8770/v1/realtime'), 'http://voice.example:8770/v1/audio/voices')
+  assert.deepEqual(formatServerTest(200, { voices: [{}, {}, {}] }), { ok: true, message: 'Connected, 3 voices' })
+  assert.deepEqual(formatServerTest(200, { voices: [{}] }), { ok: true, message: 'Connected, 1 voice' })
+  assert.equal(formatServerTest(404, null).ok, false)
+  assert.ok(formatServerTest(404, null).message.includes('404'))
+  assert.equal(formatServerTest(200, { nope: 1 }).ok, false)
+  assert.ok(formatServerTestError(new Error('ECONNREFUSED')).message.includes('ECONNREFUSED'))
 })

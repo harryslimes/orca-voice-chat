@@ -59,9 +59,9 @@
       {
         "key": "serverUrl",
         "title": "Voice server",
-        "description": "Realtime WebSocket URL (wss://\u2026/v1/realtime). ?agent=external is added.",
+        "description": "Realtime WebSocket URL of your voice server, e.g. wss://voice.example:8770/v1/realtime. ?agent=external is added. Required.",
         "type": "string",
-        "default": "wss://gx10-224c.taild40423.ts.net:8770/v1/realtime"
+        "default": ""
       },
       {
         "key": "voice",
@@ -80,9 +80,9 @@
       {
         "key": "deviceMatch",
         "title": "Audio device",
-        "description": "Part of the mic's PipeWire name (e.g. Arctis); also used for the speaker unless Output device is set. Empty for the system default.",
+        "description": "Part of the mic's PipeWire name (e.g. a headset's name); also used for the speaker unless Output device is set. Empty for the system default.",
         "type": "string",
-        "default": "Arctis"
+        "default": ""
       },
       {
         "key": "outputMatch",

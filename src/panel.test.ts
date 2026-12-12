@@ -6,8 +6,11 @@ const requests = {
   'voice.state': () => ({ on: true, chat: 'Test chat' })
 }
 
+// The pickers only show once a server is set; without one the panel shows the setup card instead.
+const CONFIGURED = { serverUrl: 'wss://voice.example:8770/v1/realtime' }
+
 test('a heard transcript shows in the Heard box', async () => {
-  const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: requests as never }) })
+  const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: requests as never, settings: CONFIGURED }) })
   await p.post('voice.hearing', { speaking: true })
   await p.post('voice.heard', { itemId: 'i1', text: 'hello there', final: true, at: Date.now() })
   await p.settled()
@@ -17,7 +20,7 @@ test('a heard transcript shows in the Heard box', async () => {
 })
 
 test('a live line the server drops goes back to the last real turn', async () => {
-  const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: requests as never }) })
+  const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: requests as never, settings: CONFIGURED }) })
   await p.post('voice.heard', { itemId: 'a', text: 'first turn', final: true, at: 1 })
   await p.post('voice.heard', { itemId: 'live-2', text: 'echo of the reply', final: false, at: 2 })
   await p.post('voice.heard.dropped', { itemId: 'live-2' })
@@ -29,7 +32,7 @@ test('a live line the server drops goes back to the last real turn', async () =>
 
 test('the panel says whether echo cancellation is running', async () => {
   const withAec = { ...requests, 'voice.state': () => ({ on: true, chat: 'Test chat', aec: true }) }
-  const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: withAec as never }) })
+  const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: withAec as never, settings: CONFIGURED }) })
   await p.settled()
   assert.ok(JSON.stringify(p.tree()).includes('Echo cancellation on'))
   await p.post('voice.state', { on: true, chat: 'Test chat', aec: false })
@@ -43,7 +46,7 @@ test('the pin switch shows the target, flips the setting, and a stuck target say
     ...requests,
     'voice.state': () => ({ on: true, chat: 'Test chat', mode: 'follow', notice: 'No chat in docs, still on Test chat' })
   }
-  const host = mockHost({ capabilities: ['settings:own'], requests: stuck as never, settings: { targetMode: 'follow' } })
+  const host = mockHost({ capabilities: ['settings:own'], requests: stuck as never, settings: { ...CONFIGURED, targetMode: 'follow' } })
   const p = await mount(panel, { host })
   await p.settled()
   const tree = JSON.stringify(p.tree())
@@ -68,11 +71,43 @@ test('the speech-to-text picker offers the default, marks unavailable models, an
     }),
     'voice.state': () => ({ on: true, chat: 'Test chat', stt: 'cohere-2', sttNotice: 'Speech-to-text model "down" failed; the server default is in use' })
   }
-  const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: stt as never }) })
+  const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: stt as never, settings: CONFIGURED }) })
   await p.settled()
   assert.deepEqual(p.errors, [])
   const tree = JSON.stringify(p.tree())
   for (const want of ['Server default (cohere-2)', 'Down model (unavailable)', 'Speech-to-text: cohere-2', 'the server default is in use'])
     assert.ok(tree.includes(want), `${want} in ${tree.slice(0, 2500)}`)
+  p.unmount()
+})
+
+test('with no server URL the panel shows the setup card instead of the pickers, and saves what is typed', async () => {
+  let tested = 0
+  const unset = { ...requests, 'server.test': () => (tested++, { ok: true, message: 'Connected, 3 voices' }) }
+  const host = mockHost({ capabilities: ['settings:own'], requests: unset as never, settings: { serverUrl: '' } })
+  const p = await mount(panel, { host })
+  await p.settled()
+  assert.deepEqual(p.errors, [])
+  const tree = JSON.stringify(p.tree())
+  assert.ok(tree.includes('Set up the voice server') && tree.includes('Test connection'), tree.slice(0, 2000))
+  assert.ok(!tree.includes('Speech-to-text model') && !tree.includes('Voice model'), tree.slice(0, 2000))
+  await p.type({ label: 'Voice server URL' }, 'not a url')
+  await p.press({ type: 'Button', text: 'Test connection' })
+  assert.equal(host.data().settings.serverUrl, '')
+  assert.ok(JSON.stringify(p.tree()).includes('not a URL'))
+  await p.type({ label: 'Voice server URL' }, 'wss://voice.example:8770/v1/realtime', { replace: true })
+  await p.press({ type: 'Button', text: 'Test connection' })
+  assert.equal(host.data().settings.serverUrl, 'wss://voice.example:8770/v1/realtime')
+  assert.equal(tested, 1)
+  assert.ok(JSON.stringify(p.tree()).includes('Connected, 3 voices'))
+  p.unmount()
+})
+
+test('with a server URL the pickers show and a Test link is offered', async () => {
+  const host = mockHost({ capabilities: ['settings:own'], requests: requests as never, settings: CONFIGURED })
+  const p = await mount(panel, { host })
+  await p.settled()
+  const tree = JSON.stringify(p.tree())
+  assert.ok(tree.includes('Voice model') && !tree.includes('Set up the voice server'), tree.slice(0, 2000))
+  assert.ok(tree.includes('wss://voice.example:8770/v1/realtime'))
   p.unmount()
 })
