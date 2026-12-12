@@ -102,6 +102,21 @@
           "push"
         ],
         "default": "auto"
+      },
+      {
+        "key": "acknowledge",
+        "title": "Acknowledge",
+        "description": "Say a short phrase straight after you finish, while the agent works on its reply.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "ackPhrases",
+        "title": "Acknowledgement phrases",
+        "description": "One per line. One is picked at random, never the same twice in a row.",
+        "type": "string",
+        "multiline": true,
+        "default": "On it.\nOkay, one sec.\nSure, let me look.\nGot it, give me a moment.\nOkay.\nLet me check.\nRight, on it."
       }
     ],
     "panels": [

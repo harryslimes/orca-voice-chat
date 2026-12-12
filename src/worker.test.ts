@@ -50,8 +50,15 @@ test('live text uses the same server, as a WAV the endpoint accepts', () => {
   assert.equal(w.length, 44 + 4800)
 })
 
-test('acknowledgements vary: never the same phrase twice in a row', () => {
-  const a = pickAck(() => 0)
-  const b = pickAck(() => 0)
-  assert.notEqual(a, b)
+test('acknowledgements come from the list and never repeat back to back', () => {
+  const list = ['On it.', 'One sec.', 'Okay.']
+  let prev = ''
+  for (let i = 0; i < 20; i++) {
+    const a = pickAck(list, () => 0)
+    assert.ok(list.includes(a))
+    assert.notEqual(a, prev)
+    prev = a
+  }
+  assert.equal(pickAck(['  ', '']), '')
+  assert.equal(pickAck(['Only one.']), 'Only one.')
 })

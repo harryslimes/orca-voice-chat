@@ -18,14 +18,16 @@ const POLL_MS = 700
 const REPLY_TIMEOUT_MS = 15 * 60 * 1000
 const DEFAULT_VOICE = 'omnivoice|clone:samantha_02'
 const ACK_DELAY_MS = 600
-const ACKS = ['On it.', 'Okay, one sec.', 'Sure, let me look.', 'Got it, give me a moment.', 'Okay.', 'Let me check.', 'Right, on it.']
-let lastAck = -1
+export const DEFAULT_ACKS = ['On it.', 'Okay, one sec.', 'Sure, let me look.', 'Got it, give me a moment.', 'Okay.', 'Let me check.', 'Right, on it.']
+let lastAck = ''
 
-export function pickAck(random: () => number = Math.random): string {
-  let i = Math.floor(random() * ACKS.length)
-  if (i === lastAck) i = (i + 1) % ACKS.length
-  lastAck = i
-  return ACKS[i]
+// One phrase per line from the setting; never the same phrase twice in a row.
+export function pickAck(phrases: readonly string[] = DEFAULT_ACKS, random: () => number = Math.random): string {
+  const list = phrases.map((p) => p.trim()).filter(Boolean)
+  if (!list.length) return ''
+  const choices = list.length > 1 ? list.filter((p) => p !== lastAck) : list
+  lastAck = choices[Math.floor(random() * choices.length)]
+  return lastAck
 }
 const DEFAULT_SERVER = 'wss://gx10-224c.taild40423.ts.net:8770/v1/realtime'
 // Sent once, in front of the first thing said after voice mode starts, so the agent knows how its
@@ -49,6 +51,7 @@ export default function activate(api: OrcaWorkerApi): void {
   // Patience and turn taking apply live to an open session.
   orca.settings.onDidChange(({ key }) => {
     if (session && (key === 'patience' || key === 'turnTaking')) void session.applyTurnSettings()
+    if (session && (key === 'acknowledge' || key === 'ackPhrases')) void session.loadAcks()
   })
   orca.panels.handle('voice.toggle', async () => toggle())
   orca.panels.handle('voice.state', async () => ({ on: session !== null, chat: session?.chat?.title ?? '' }))
@@ -269,8 +272,10 @@ class ReplyTracker {
     this.schedule(POLL_MS)
     // An agent turn takes seconds before its first paragraph is done. Say something short so the
     // silence doesn't read as "it didn't hear me" — unless real text arrives first.
+    if (!this.s.ackPhrases.length) return
     this.ackTimer = setTimeout(() => {
-      if (!this.cancelled && this.spoken.size === 0) this.s.replyDelta(this.itemId, `${pickAck()} `)
+      const phrase = pickAck(this.s.ackPhrases)
+      if (phrase && !this.cancelled && this.spoken.size === 0) this.s.replyDelta(this.itemId, `${phrase} `)
     }, ACK_DELAY_MS)
   }
 
@@ -376,6 +381,7 @@ class VoiceSession {
   // The server sends its own live partials since 2026-12-12; ours is only a fallback.
   private serverPartials = false
   private push = false
+  ackPhrases: string[] = []
   private talking = false
 
   async start(): Promise<void> {
@@ -393,6 +399,7 @@ class VoiceSession {
     url.searchParams.set('agent', 'external')
     if (voice) url.searchParams.set('voice', voice)
     this.push = (await setting('turnTaking', 'auto')) === 'push'
+    await this.loadAcks()
     url.searchParams.set('patience', await setting('patience', 'patient'))
     if (this.push) url.searchParams.set('turn_detection', 'none')
     const ws = new WebSocket(url)
@@ -493,6 +500,12 @@ class VoiceSession {
 
   private send(ev: Record<string, unknown>): void {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(ev))
+  }
+
+  async loadAcks(): Promise<void> {
+    const on = await setting('acknowledge', true)
+    const text = await setting('ackPhrases', DEFAULT_ACKS.join('\n'))
+    this.ackPhrases = on ? String(text).split('\n').map((l) => l.trim()).filter(Boolean) : []
   }
 
   async applyTurnSettings(): Promise<void> {
