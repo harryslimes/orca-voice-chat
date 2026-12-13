@@ -75,7 +75,7 @@ test('the speech-to-text picker offers the default, marks unavailable models, an
   await p.settled()
   assert.deepEqual(p.errors, [])
   const tree = JSON.stringify(p.tree())
-  for (const want of ['Server default (cohere-2)', 'Down model (unavailable)', 'In use: cohere-2', 'the server default is in use'])
+  for (const want of ['Cohere Transcribe 2 (2B) (server default)', 'Down model (unavailable)', 'In use: cohere-2', 'the server default is in use'])
     assert.ok(tree.includes(want), `${want} in ${tree.slice(0, 2500)}`)
   p.unmount()
 })
@@ -226,6 +226,29 @@ test('the Server section switches between the listed servers and offers to list 
   assert.equal(host.data().settings.serverUrl, 'wss://gb10.example/v1/realtime')
   assert.equal(tests, 1, 'switching tests the new server')
   await p.toggle({ type: 'Collapsible', label: 'Server' })
+  await p.toggle({ type: 'Collapsible', label: 'Settings' })
+  p.unmount()
+})
+
+test('the server default model is listed once, marked as the default', async () => {
+  const stt = {
+    ...requests,
+    'stt.list': () => ({
+      models: [
+        { id: 'cohere-2', description: 'Cohere Transcribe 2 (2B)', available: true },
+        { id: 'cohere-2-4bit', description: 'Cohere Transcribe 2 (2B, 4-bit)', available: true }
+      ],
+      default: 'cohere-2',
+      current: ''
+    })
+  }
+  const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: stt as never, settings: CONFIGURED }) })
+  await p.settled()
+  await p.toggle({ type: 'Collapsible', label: 'Settings' })
+  await p.toggle({ type: 'Collapsible', label: 'Voice' })
+  const options = (p.find({ label: 'Speech-to-text model' })?.props.options ?? []) as { value: string; label: string }[]
+  assert.deepEqual(options.map((o) => o.label), ['Cohere Transcribe 2 (2B) (server default)', 'Cohere Transcribe 2 (2B, 4-bit)'])
+  await p.toggle({ type: 'Collapsible', label: 'Voice' })
   await p.toggle({ type: 'Collapsible', label: 'Settings' })
   p.unmount()
 })

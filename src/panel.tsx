@@ -233,6 +233,20 @@ function audioSummary(): string {
   return cancel
 }
 
+// The speech-to-text picker. The server's default model is one entry, marked as the default,
+// not a separate "Server default (id)" entry beside it: picking it follows whatever the server's
+// default is (nothing is sent), picking any other asks for that model.
+function sttOptions() {
+  const models = read(sttModels)
+  const def = read(sttDefault)
+  const opts = models.map((m) => ({
+    value: m.id === def ? STT_DEFAULT : m.id,
+    label: `${m.description || m.id}${m.id === def ? ' (server default)' : ''}${m.available ? '' : ' (unavailable)'}`,
+    disabled: !m.available && m.id !== def
+  }))
+  return models.some((m) => m.id === def) ? opts : [{ value: STT_DEFAULT, label: def ? `Server default (${def})` : 'Server default' }, ...opts]
+}
+
 function serverSummary(): string {
   try {
     return new URL(read(serverUrl)).host
@@ -357,14 +371,7 @@ export default function Panel() {
                     <Select
                       label="Speech-to-text model"
                       value={read(sttCurrent) || STT_DEFAULT}
-                      options={[
-                        { value: STT_DEFAULT, label: read(sttDefault) ? `Server default (${read(sttDefault)})` : 'Server default' },
-                        ...read(sttModels).map((m) => ({
-                          value: m.id,
-                          label: `${m.description || m.id}${m.available ? '' : ' (unavailable)'}`,
-                          disabled: !m.available
-                        }))
-                      ]}
+                      options={sttOptions()}
                       onChange={(id) => void chooseStt(id)}
                     />
                     {isOn && read(sttInUse) ? <Text muted size="xs">{`In use: ${read(sttInUse)}`}</Text> : null}
