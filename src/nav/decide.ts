@@ -100,7 +100,7 @@ export function withShortcuts(map: NavMap, utterance: string, r: Retriever, minS
   const backOffered = there.has(BACK_ID)
   const ranked = r.rank(utterance, free + there.size)
   // A flat list fills its free slots with the best matches that match at all (score above zero); the nested root keeps a floor.
-  const floor = map.style === 'flat' ? FLAT_FLOOR : Math.max(minScore, minRelative * (ranked[0]?.score ?? 0))
+  const floor = map.style === 'flat' ? (map.trial?.fill ? -Infinity : FLAT_FLOOR) : Math.max(minScore, minRelative * (ranked[0]?.score ?? 0))
   // "New chat in <project>" only when a new chat or session is asked for.
   const wantsNew = /\bnew\b/i.test(utterance)
   const shortcuts = ranked

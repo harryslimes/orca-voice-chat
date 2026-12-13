@@ -1,0 +1,614 @@
+{
+ "summary": {
+  "model": "Qwen4-35B-A3B-Decision",
+  "variant": "flat",
+  "fixture": "synthetic-300",
+  "budget": {
+   "maxOptions": 52,
+   "retrievalSlots": 42
+  },
+  "retrieve": true,
+  "beam": null,
+  "maxMenuOptions": 10,
+  "extra": null,
+  "cases": 40,
+  "correct": 33,
+  "accuracy": 0.825,
+  "correctOneTurn": 31,
+  "errors": 0,
+  "meanSteps": 0.95,
+  "meanStepsCorrect": 0.9696969696969697,
+  "maxStepOptions": 52,
+  "rootOptions": 10,
+  "recentSlots": 8,
+  "stepMs": {
+   "p50": 374,
+   "p90": 391,
+   "p95": 419,
+   "mean": 345
+  },
+  "style": "flat",
+  "stepsPerCommand": 0.95,
+  "utteranceMs": {
+   "p50": 379,
+   "p90": 396,
+   "p95": 429
+  },
+  "modelCommands": {
+   "count": 38,
+   "totalMs": {
+    "p50": 379,
+    "p95": 429
+   }
+  },
+  "routeMs": {
+   "p50": 4,
+   "p95": 10.8
+  },
+  "routes": {
+   "workspaces": 31,
+   "general": 4,
+   "views": 3,
+   "none": 2
+  },
+  "cache": {
+   "inputTokens": 72455,
+   "cachedTokens": 17746,
+   "hitPct": 24.5
+  }
+ },
+ "rows": [
+  {
+   "said": "go to lunar prism branch of delta graph",
+   "expected": "research/delta-graph (feat/lunar-prism)",
+   "got": "research/delta-graph (feat/lunar-prism)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 9.25,
+   "totalMs": 429,
+   "result": "action",
+   "path": [
+    "ws:p067::1 (52 opts, p=0.70, 419 ms)"
+   ]
+  },
+  {
+   "said": "go to the cedar sink",
+   "expected": "docs/cedar-sync (master)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 3.01,
+   "totalMs": 391,
+   "result": "none",
+   "path": [
+    "ctl:none (52 opts, p=0.62, 388 ms)"
+   ]
+  },
+  {
+   "said": "go to harbor lab v two workspace",
+   "expected": "medical/harbor-lab-v2 (main)",
+   "got": "medical/harbor-lab-v2 (main)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 4.71,
+   "totalMs": 392,
+   "result": "action",
+   "path": [
+    "ws:p256::main (52 opts, p=0.78, 387 ms)"
+   ]
+  },
+  {
+   "said": "go to misty lantern branch of velvet maple",
+   "expected": "research/velvet-maple (feat/misty-lantern)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 6.13,
+   "totalMs": 392,
+   "result": "none",
+   "path": [
+    "ctl:none (52 opts, p=0.58, 386 ms)"
+   ]
+  },
+  {
+   "said": "uh open humble maple branch of amber ledger",
+   "expected": "agents/amber-ledger (feature/humble-maple)",
+   "got": "agents/amber-ledger (feature/amber-meadow)",
+   "ok": false,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 6.45,
+   "totalMs": 391,
+   "result": "action",
+   "path": [
+    "ws:p176::0 (52 opts, p=0.34, 384 ms)"
+   ]
+  },
+  {
+   "said": "switch to noble atlas",
+   "expected": "agents/noble-atlas (master)",
+   "got": "agents/noble-atlas (master)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 3.34,
+   "totalMs": 379,
+   "result": "action",
+   "path": [
+    "ws:p183::main (52 opts, p=0.65, 376 ms)"
+   ]
+  },
+  {
+   "said": "go to copper cedar branch of lantern viewer",
+   "expected": "tools/lantern-viewer (fix/copper-cedar)",
+   "got": "tools/lantern-viewer (fix/copper-cedar)",
+   "ok": true,
+   "asks": true,
+   "category": "workspaces",
+   "routeMs": 6.22,
+   "totalMs": 385,
+   "result": "action",
+   "path": [
+    "ws:p212::0 (52 opts, p=0.43, 379 ms)"
+   ]
+  },
+  {
+   "said": "uh open humble meadow branch of rapid otter",
+   "expected": "tools/rapid-otter (feature/humble-meadow)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 6.86,
+   "totalMs": 386,
+   "result": "none",
+   "path": [
+    "ctl:none (52 opts, p=0.51, 378 ms)"
+   ]
+  },
+  {
+   "said": "uh open misty willow cli project",
+   "expected": "voice/misty-willow-cli (master)",
+   "got": "voice/misty-willow-cli (master)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 4.33,
+   "totalMs": 382,
+   "result": "action",
+   "path": [
+    "ws:p125::main (52 opts, p=0.69, 377 ms)"
+   ]
+  },
+  {
+   "said": "um take me to lunar prism one",
+   "expected": "infra/lunar-prism (main)",
+   "got": "infra/lunar-prism (main)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 2.23,
+   "totalMs": 375,
+   "result": "action",
+   "path": [
+    "ws:p073::main (52 opts, p=0.65, 373 ms)"
+   ]
+  },
+  {
+   "said": "go to noble tundra",
+   "expected": "infra/noble-tundra (master)",
+   "got": "infra/noble-tundra (master)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 2.23,
+   "totalMs": 381,
+   "result": "action",
+   "path": [
+    "ws:p084::main (52 opts, p=0.55, 378 ms)"
+   ]
+  },
+  {
+   "said": "go to the misty comet branch of orchard viewer",
+   "expected": "research/orchard-viewer (fix/misty-comet)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "category": "general",
+   "routeMs": 5.68,
+   "totalMs": 214,
+   "result": "none",
+   "path": [
+    "ctl:none (32 opts, p=0.53, 208 ms)"
+   ]
+  },
+  {
+   "said": "um take me to scarlet summit next",
+   "expected": "agents/scarlet-summit-next (main)",
+   "got": "agents/scarlet-summit-next (main)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 4.7,
+   "totalMs": 396,
+   "result": "action",
+   "path": [
+    "ws:p190::main (52 opts, p=0.90, 391 ms)"
+   ]
+  },
+  {
+   "said": "open the coral atlas graph",
+   "expected": "games/coral-atlas-graph (master)",
+   "got": "games/coral-atlas-graph (master)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 4,
+   "totalMs": 355,
+   "result": "action",
+   "path": [
+    "ws:p237::main (52 opts, p=0.72, 351 ms)"
+   ]
+  },
+  {
+   "said": "open the velvet atlas cache",
+   "expected": "web/velvet-atlas-cache (main)",
+   "got": "web/velvet-atlas-cache (main)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 2.61,
+   "totalMs": 374,
+   "result": "action",
+   "path": [
+    "ws:p153::main (52 opts, p=0.59, 371 ms)"
+   ]
+  },
+  {
+   "said": "can you open the lunar comet",
+   "expected": "infra/lunar-comet (main)",
+   "got": "infra/lunar-comet (main)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 2.42,
+   "totalMs": 376,
+   "result": "action",
+   "path": [
+    "ws:p080::main (52 opts, p=0.70, 373 ms)"
+   ]
+  },
+  {
+   "said": "um take me to bright orchard branch of frozen forge cache",
+   "expected": "infra/frozen-forge-cache (fix/bright-orchard)",
+   "got": "infra/frozen-forge-cache (fix/bright-orchard)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 7.87,
+   "totalMs": 402,
+   "result": "action",
+   "path": [
+    "ws:p093::1 (52 opts, p=0.63, 394 ms)"
+   ]
+  },
+  {
+   "said": "go to iron beacon",
+   "expected": "infra/iron-beacon (master)",
+   "got": "infra/iron-beacon (master)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 1.6,
+   "totalMs": 391,
+   "result": "action",
+   "path": [
+    "ws:p070::main (52 opts, p=0.84, 389 ms)"
+   ]
+  },
+  {
+   "said": "switch to jade comet",
+   "expected": "research/jade-comet (main)",
+   "got": "research/jade-comet (main)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 2.54,
+   "totalMs": 375,
+   "result": "action",
+   "path": [
+    "ws:p062::main (52 opts, p=0.75, 372 ms)"
+   ]
+  },
+  {
+   "said": "switch to noble falcon",
+   "expected": "infra/noble-falcon (main)",
+   "got": "infra/noble-falcon (main)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 2.98,
+   "totalMs": 376,
+   "result": "action",
+   "path": [
+    "ws:p087::main (52 opts, p=0.47, 372 ms)"
+   ]
+  },
+  {
+   "said": "can you open the iron canyon",
+   "expected": "mobile/iron-canyon (master)",
+   "got": "mobile/iron-canyon (master)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 3.1,
+   "totalMs": 382,
+   "result": "action",
+   "path": [
+    "ws:p216::main (52 opts, p=0.75, 378 ms)"
+   ]
+  },
+  {
+   "said": "go to harbor lab",
+   "expected": "medical/harbor-lab (main)",
+   "got": "medical/harbor-lab (main)",
+   "ok": true,
+   "asks": true,
+   "category": "workspaces",
+   "routeMs": 1.55,
+   "totalMs": 373,
+   "result": "action",
+   "path": [
+    "ws:p255::main (52 opts, p=0.45, 371 ms)"
+   ]
+  },
+  {
+   "said": "uh open falcon graph",
+   "expected": "infra/falcon-graph (main)",
+   "got": "infra/falcon-graph (main)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 3.19,
+   "totalMs": 372,
+   "result": "action",
+   "path": [
+    "ws:p089::main (52 opts, p=0.59, 369 ms)"
+   ]
+  },
+  {
+   "said": "switch to quiet willow",
+   "expected": "video/quiet-willow (main)",
+   "got": "video/quiet-willow (main)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 2.32,
+   "totalMs": 374,
+   "result": "action",
+   "path": [
+    "ws:p266::main (52 opts, p=0.61, 371 ms)"
+   ]
+  },
+  {
+   "said": "switch to hollow meadow parser v2",
+   "expected": "web/hollow-meadow-parser-v2 (main)",
+   "got": "web/hollow-meadow-parser-v2 (main)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 5.3,
+   "totalMs": 379,
+   "result": "action",
+   "path": [
+    "ws:p138::main (52 opts, p=0.80, 374 ms)"
+   ]
+  },
+  {
+   "said": "can you open the willow parser one",
+   "expected": "agents/willow-parser (master)",
+   "got": "agents/willow-parser (master)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 4.13,
+   "totalMs": 382,
+   "result": "action",
+   "path": [
+    "ws:p180::main (52 opts, p=0.64, 378 ms)"
+   ]
+  },
+  {
+   "said": "go to the copper ledger branch of tundra db",
+   "expected": "voice/tundra-db (feat/copper-ledger)",
+   "got": "voice/tundra-db (feat/copper-ledger)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 5.15,
+   "totalMs": 379,
+   "result": "action",
+   "path": [
+    "ws:p110::2 (52 opts, p=0.70, 374 ms)"
+   ]
+  },
+  {
+   "said": "uh open misty cipher branch of jade comet agent",
+   "expected": "research/jade-comet-agent (feature/misty-cipher)",
+   "got": "research/jade-comet-agent (feature/misty-cipher)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 8.26,
+   "totalMs": 395,
+   "result": "action",
+   "path": [
+    "ws:p042::2 (52 opts, p=0.56, 387 ms)"
+   ]
+  },
+  {
+   "said": "go to the bright prism branch of delta e val v2",
+   "expected": "research/delta-eval-v2 (fix/bright-prism)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 11.08,
+   "totalMs": 384,
+   "result": "none",
+   "path": [
+    "ctl:none (52 opts, p=0.71, 372 ms)"
+   ]
+  },
+  {
+   "said": "go to bright maple branch of solar glacier kit",
+   "expected": "medical/solar-glacier-kit (feature/bright-maple)",
+   "got": "medical/solar-glacier-kit (feature/bright-maple)",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 10.8,
+   "totalMs": 385,
+   "result": "action",
+   "path": [
+    "ws:p250::0 (52 opts, p=0.76, 374 ms)"
+   ]
+  },
+  {
+   "said": "um can you open the uh the file explorer",
+   "expected": "Toggle explorer sidebar",
+   "got": "Toggle explorer sidebar",
+   "ok": true,
+   "asks": false,
+   "category": "views",
+   "routeMs": 1.68,
+   "totalMs": 172,
+   "result": "action",
+   "path": [
+    "cmd:sidebar.explorer.toggle (24 opts, p=0.98, 170 ms)"
+   ]
+  },
+  {
+   "said": "show me the, uh, the git changes",
+   "expected": "Toggle source control sidebar",
+   "got": "Toggle source control sidebar",
+   "ok": true,
+   "asks": false,
+   "category": "views",
+   "routeMs": 1.94,
+   "totalMs": 173,
+   "result": "action",
+   "path": [
+    "cmd:sidebar.sourceControl.toggle (24 opts, p=0.98, 171 ms)"
+   ]
+  },
+  {
+   "said": "go back to where I was before",
+   "expected": "Back worktree history",
+   "got": "nav:back",
+   "ok": false,
+   "asks": false,
+   "totalMs": 0,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "uh open the task list please",
+   "expected": "Tasks",
+   "got": "Tasks",
+   "ok": true,
+   "asks": false,
+   "totalMs": 0,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "I wanna see the ports like what's running on local host",
+   "expected": "Toggle ports sidebar",
+   "got": "Toggle ports sidebar",
+   "ok": true,
+   "asks": false,
+   "category": "views",
+   "routeMs": 7.77,
+   "totalMs": 179,
+   "result": "action",
+   "path": [
+    "cmd:sidebar.ports.toggle (24 opts, p=0.98, 172 ms)"
+   ]
+  },
+  {
+   "said": "what's the weather like tomorrow",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "category": "general",
+   "routeMs": 4.04,
+   "totalMs": 212,
+   "result": "none",
+   "path": [
+    "ctl:none (32 opts, p=0.99, 208 ms)"
+   ]
+  },
+  {
+   "said": "so yeah I think that is fine thanks",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "category": "general",
+   "routeMs": 3.05,
+   "totalMs": 210,
+   "result": "none",
+   "path": [
+    "ctl:none (32 opts, p=0.97, 206 ms)"
+   ]
+  },
+  {
+   "said": "um tell me a joke",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "category": "general",
+   "routeMs": 2.62,
+   "totalMs": 210,
+   "result": "none",
+   "path": [
+    "ctl:none (32 opts, p=0.97, 208 ms)"
+   ]
+  },
+  {
+   "said": "go to the copper zeppelin project",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 2.8,
+   "totalMs": 350,
+   "result": "none",
+   "path": [
+    "ctl:none (52 opts, p=0.90, 347 ms)"
+   ]
+  },
+  {
+   "said": "open cedar turbine",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "category": "workspaces",
+   "routeMs": 3.01,
+   "totalMs": 429,
+   "result": "none",
+   "path": [
+    "ctl:none (52 opts, p=0.88, 426 ms)"
+   ]
+  }
+ ]
+}

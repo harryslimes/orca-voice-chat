@@ -85,7 +85,7 @@ export function preview(map: NavMap, menuId: string, budget = PREVIEW_CHARS): st
 export const PREVIEW_CHARS = 2400
 
 function describe(n: NavNode | undefined, id: string, map: NavMap): string {
-  if (id === CONTROL_NONE) return 'None of these: nothing here fits what was said'
+  if (id === CONTROL_NONE) return map.trial?.explicitNone ? 'None of these, and not inside any group either: nothing here or in any menu fits what was said' : 'None of these: nothing here fits what was said'
   if (id === CONTROL_BACK) return 'Back: go up to the previous list'
   if (id === BACK_ID && n) return `Go back: ${n.label.replace(/^(Go back to|Back to the start): /, '')} (${n.hint?.startsWith('the newest') ? 'the newest place' : 'the place you were at before'})`
   if (!n) return id

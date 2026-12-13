@@ -8,6 +8,7 @@ import { APP_VIEW_IDS, buildMap, leaves, staleness, type NavMap, type Snapshot }
 import { withAnswer } from '../src/nav/map.ts'
 import { retriever } from '../src/nav/retrieve.ts'
 import type { Catalog } from '../src/nav/catalog.ts'
+import { categoryOf, LARGE, routeMap } from '../src/nav/route.ts'
 
 type Fixture = { snapshot: Snapshot; catalog: Catalog }
 const fx = JSON.parse(readFileSync(new URL('./fixture.json', import.meta.url), 'utf8')) as Fixture
@@ -70,5 +71,13 @@ const base = { orcaVersion: m52.orcaVersion, catalogHash: m52.catalogHash }
 assert.equal(staleness(nested, { ...base, style: 'flat' }), 'menu style changed')
 assert.equal(staleness(m52, { ...base, style: 'nested' }), 'menu style changed')
 assert.equal(staleness(m52, { ...base, style: 'flat' }), null)
+
+// F8: two-stage routing (route.ts): the routed list holds the views and the chosen category's leaves, within the max.
+const rt = routeMap(m52, 'open the snow storm light workspace', retriever(m52))
+const rk = rt.map.nodes[rt.map.rootId].children ?? []
+assert.ok(rk.length <= 52 - 1, `routed list fits: ${rk.length}`)
+assert.ok(rk.every((id) => rt.map.nodes[id]?.kind === 'action'), 'routed list is all actions')
+if (rt.category !== 'general') assert.ok(rk.slice(views.length).every((id) => categoryOf(rt.map.nodes[id]) === rt.category || (m52.recent ?? []).includes(id) || id.startsWith('ans:') || id.startsWith('undo:') || id === 'nav:back'), 'routed list holds the category')
+else assert.ok(rk.every((id) => !LARGE.has(categoryOf(rt.map.nodes[id])) || (m52.recent ?? []).includes(id)), 'general list has no large category')
 
 console.log('flat menus: ok')

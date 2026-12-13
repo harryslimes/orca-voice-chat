@@ -45,6 +45,7 @@ export function buildFlatMap(snap: Snapshot, catalog: Catalog, opts: BuildOption
     nodes: { ...nodes, root },
     budget: { maxOptions, retrievalSlots },
     style: 'flat',
+    trial: opts.trial,
     stable: views,
     recent,
     weights: rootWeights

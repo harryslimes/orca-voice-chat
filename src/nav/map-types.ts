@@ -75,6 +75,8 @@ export type NavMap = {
   budget?: { maxOptions: number; retrievalSlots: number }
   /** The menu style the map was built in. Absent on a nested map. A flat map has no group nodes: every leaf is an action, and `leaves` reads them all from the root. */
   style?: MenuStyle
+  /** The evaluation knobs the map was built with (Trial); absent in the app. */
+  trial?: Trial
   /**
    * The root's children that do not change from turn to turn (views, groups, pins), in display order.
    * Anything else the root holds is per turn (shortcuts, a pending answer, Undo, Go back) and is
@@ -130,6 +132,18 @@ export type Snapshot = {
 
 export type NavPrompt = { promptId: string; kind: 'approval' | 'question'; title: string; options: { id: string; label: string }[]; allowsText: boolean }
 
+/** Evaluation knobs (eval/matrix-groups.sh), not app settings: how the menus are worded and filled. Unset in the app. */
+export type Trial = {
+  /** Budgeted menus: plain group names with explicit hints ("Projects: open the full list of all projects"). */
+  explicitLabels?: boolean
+  /** The "None" option says it is not inside any group either. */
+  explicitNone?: boolean
+  /** A flat list fills to its max with every leaf, weak matches included, instead of only the leaves that match some letters. */
+  fill?: boolean
+  /** Budgeted menus: the root holds its views and its groups only (every group collapsed, single-item groups kept). */
+  pureRoot?: boolean
+}
+
 export type BuildOptions = {
   /** Options per menu, controls included (at most 256; default 52). */
   maxOptions?: number
@@ -141,6 +155,10 @@ export type BuildOptions = {
   pins?: number
   /** Recorded use, for the weights (budget only). */
   usage?: UsageStats | null
+  /** The most recently used workspaces and projects shown at the root (budget only; default RECENT_MAX). */
+  recentMax?: number
+  /** Evaluation knobs (Trial). */
+  trial?: Trial
   /** How many recently active workspaces to repeat at the top level (legacy only). */
   recent?: number
   now?: number

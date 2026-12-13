@@ -14,6 +14,7 @@ import { DEFAULT_OPTIONS, GENERATOR_VERSION, MAP_SCHEMA, MAX_OPTIONS, RECENT_MAX
  */
 export function buildBudgetMap(snap: Snapshot, catalog: Catalog, opts: BuildOptions): NavMap {
   const maxOptions = Math.min(opts.maxOptions ?? DEFAULT_OPTIONS, MAX_OPTIONS)
+  const explicit = !!opts.trial?.explicitLabels
   const retrievalSlots = Math.max(0, Math.min(opts.retrievalSlots ?? defaultRetrievalSlots(maxOptions), maxOptions - 8))
   const now = opts.now ?? Date.now()
   const { nodes, commandIds, settingIds, projectName, projectLeaf, newChatLeaf, here } = leafNodes(snap, catalog)
@@ -33,47 +34,50 @@ export function buildBudgetMap(snap: Snapshot, catalog: Catalog, opts: BuildOpti
     const org = name.includes('/') ? name.slice(0, name.indexOf('/')) : ''
     const leaf = projectLeaf.get(pid)
     const items = leaf ? [leaf, ...wsIdsOf] : wsIdsOf
-    const g: Group = { id: `grp:${pid}`, label: `${name} workspaces`, hint: `project ${name}: ${wsIdsOf.length} workspaces`, items, source: 'live' }
+    const g: Group = explicit
+      ? { id: `grp:${pid}`, label: `Project ${name}`, hint: `open the full list of its ${wsIdsOf.length} workspaces`, items, source: 'live' }
+      : { id: `grp:${pid}`, label: `${name} workspaces`, hint: `project ${name}: ${wsIdsOf.length} workspaces`, items, source: 'live' }
     if (!items.length) continue
     byOrg.set(org, [...(byOrg.get(org) ?? []), g])
   }
   const wsItems: Group[] = []
   for (const [org, projects] of byOrg) {
     if (!org || projects.length < 2) wsItems.push(...projects)
-    else wsItems.push({ id: `org:${slug(org)}`, label: `${org} projects`, hint: `${projects.length} projects under ${org}/`, items: projects, source: 'live' })
+    else wsItems.push(explicit ? { id: `org:${slug(org)}`, label: `Projects: ${org}`, hint: `open the full list of the ${org} projects`, items: projects, source: 'live' } : { id: `org:${slug(org)}`, label: `${org} projects`, hint: `${projects.length} projects under ${org}/`, items: projects, source: 'live' })
   }
 
   const top: Group[] = []
   if (snap.focused) top.push({ id: 'menu:here', label: `This workspace (${snap.focused.displayName})`, hint: 'tabs, terminals and chats of the workspace on screen', items: here.hereChildren, source: 'live' })
-  top.push({ id: 'menu:chats', label: 'Chats', hint: 'chat tabs in every workspace', items: here.chatIds, source: 'live' })
+  top.push({ id: 'menu:chats', label: 'Chats', hint: explicit ? 'open the full list of chat tabs in every workspace' : 'chat tabs in every workspace', items: here.chatIds, source: 'live' })
   // "New chat in <project>": one menu under All workspaces; a root shortcut only when a new one is asked for (decide.ts).
   const fresh = [...newChatLeaf.values()]
   if (fresh.length) wsItems.push({ id: 'menu:newchats', label: 'New chats', hint: 'start a new chat (a new agent session) in a project', items: fresh, source: 'live' })
-  top.push({ id: 'menu:workspaces', label: 'All workspaces', hint: 'every workspace and project in the sidebar', items: wsItems, source: 'live' })
+  top.push(explicit ? { id: 'menu:workspaces', label: 'Workspaces', hint: 'open the full list of all projects and workspaces on all servers', items: wsItems, source: 'live' } : { id: 'menu:workspaces', label: 'All workspaces', hint: 'every workspace and project in the sidebar', items: wsItems, source: 'live' })
   const settings: Group[] = settingIds.length ? [{ id: 'menu:settings', label: 'Settings pages', hint: 'Orca settings pages', items: settingIds, source: 'static' }] : []
   // The app's main views (the app rail: Workspaces, Activity, Tasks, ...) and Settings are always root options.
   // The views in the app rail's order (APP_VIEW_IDS), so the root's first options never move.
   const views = [...APP_VIEW_IDS].filter((id) => commandIds.includes(id))
-  top.push({ id: 'menu:views', label: 'Views and panels', hint: 'Orca sidebars, panels, history and views', items: [...commandIds.filter((id) => !APP_VIEW_IDS.has(id)), ...settings], source: 'static' })
+  top.push({ id: 'menu:views', label: 'Views and panels', hint: explicit ? 'open the full list of Orca views, panels and settings' : 'Orca sidebars, panels, history and views', items: [...commandIds.filter((id) => !APP_VIEW_IDS.has(id)), ...settings], source: 'static' })
 
   // Room for children, after the controls: "None" everywhere, "Back" below the root, and the views.
   const rootRoom = maxOptions - 1 - retrievalSlots - views.length
   const pins = Math.max(0, Math.min(opts.pins ?? 8, Math.floor(rootRoom / 2)))
   const room = (depth: number): number => (depth === 0 ? rootRoom - pins : maxOptions - 2)
-  const root = normalize({ id: 'root', label: 'Orca', items: top, source: 'static' }, room(1), ctx)
+  const pure = !!opts.trial?.pureRoot
+  const root = normalize({ id: 'root', label: 'Orca', items: top, source: 'static' }, room(1), ctx, pure)
   const menus: NavNode[] = []
   // Groups in a fixed order: Views and panels (Settings, palette commands) first, then this workspace, chats, workspaces.
   // Usage picks what is shown and pinned; it does not reorder it, so the root's stable part is the same from turn to turn.
-  const groups = emit(root, room, ctx, 0, menus).sort((a, b) => rootRank(a) - rootRank(b))
+  const groups = emit(root, room, ctx, 0, menus, pure).sort((a, b) => rootRank(a) - rootRank(b))
   const rootChildren = [...views, ...groups]
   for (const m of menus) nodes[m.id] = m
 
   // Pins: the heaviest leaves the root no longer shows, in the slots the collapse left (at most `pins`); shown by name, after the groups.
   const spare = Math.max(0, rootRoom + views.length - rootChildren.length)
   // The recent block takes at most RECENT_MAX, and at most a third of the spare slots; the pins take the rest.
-  const recentRoom = Math.min(RECENT_MAX, Math.floor(spare / 3))
+  const recentRoom = Math.min(opts.recentMax ?? RECENT_MAX, Math.floor(spare / 3))
   const shown = new Set(rootChildren)
-  const pinned = allLeaves
+  const pinned = (pure ? [] : allLeaves)
     .filter((id) => nodes[id].kind === 'action' && !shown.has(id))
     .sort((a, b) => ctx.weight(b) - ctx.weight(a) || a.localeCompare(b))
     .slice(0, spare - recentRoom)
@@ -98,6 +102,7 @@ export function buildBudgetMap(snap: Snapshot, catalog: Catalog, opts: BuildOpti
     rootId: 'root',
     nodes,
     budget: { maxOptions, retrievalSlots },
+    trial: opts.trial,
     stable: stableIds,
     recent,
     weights: rootWeights
