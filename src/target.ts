@@ -63,6 +63,13 @@ export type LocatorDeps = {
 
 type HostEntry = { envArgs: string[]; path?: string }
 
+// The id a paired Orca server gives its own workspace. The desktop's workspace.list names it
+// "runtime:<server>|<id>"; the server's CLI (agent list, agent launch) knows only "<id>". A folder
+// workspace's id ("folder:<uuid>") has no path in it, so only this form finds its chats.
+export function serverWorkspaceId(workspaceId: string): string {
+  return workspaceId.replace(/^runtime:[^|]+\|/, '')
+}
+
 // Finds the most recently active chat of a workspace, on whichever Orca host it lives.
 export class ChatLocator {
   constructor(
@@ -89,7 +96,7 @@ export class ChatLocator {
     const existing = await this.find(ctx)
     if (existing) return existing
     const r = await this.deps.cli<LaunchResult>(
-      ['agent', 'launch', '--agent', chat.agent, '--surface', 'chat', '--worktree', `id:${ctx.workspaceId}`, '--focus', ...chat.envArgs],
+      ['agent', 'launch', '--agent', chat.agent, '--surface', 'chat', '--worktree', `id:${serverWorkspaceId(ctx.workspaceId)}`, '--focus', ...chat.envArgs],
       60000
     )
     const out = r.outcome
@@ -178,12 +185,13 @@ export class ChatLocator {
   private async pickOn(ctx: { workspaceId: string; displayName: string }, host: HostEntry, timeoutMs?: number): Promise<Chat | null> {
     const r = await this.deps.cli<{ agents: ListedAgent[] }>(['agent', 'list', ...host.envArgs], timeoutMs)
     const path = host.path
+    const own = serverWorkspaceId(ctx.workspaceId)
     const chats = (r.agents ?? [])
       .filter(
         (a) =>
           a.kind === 'chat' &&
           !!a.orcaSessionId &&
-          (a.worktreeId === ctx.workspaceId || (path !== undefined && !!a.worktreeId?.endsWith(`::${path}`)))
+          (a.worktreeId === ctx.workspaceId || a.worktreeId === own || (path !== undefined && !!a.worktreeId?.endsWith(`::${path}`)))
       )
       .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
     const shown = this.deps.activeChat?.(ctx.workspaceId)
