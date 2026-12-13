@@ -34,6 +34,10 @@
       {
         "id": "voice-chat.pin",
         "title": "Voice chat: pin or unpin"
+      },
+      {
+        "id": "voice-chat.nav",
+        "title": "Voice chat: next turn is navigation"
       }
     ],
     "keybindings": [
@@ -44,6 +48,10 @@
       {
         "command": "voice-chat.talk",
         "key": "Mod+Shift+Space"
+      },
+      {
+        "command": "voice-chat.nav",
+        "key": "Mod+Alt+N"
       }
     ],
     "statusBarItems": [
@@ -214,6 +222,34 @@
         "type": "string",
         "multiline": true,
         "default": "Mm-hm.\nRight.\nOkay, one sec.\nGot it."
+      },
+      {
+        "key": "navEnabled",
+        "title": "Navigation",
+        "description": "Turns that start with the wake word (\"Orca, go to the ports\") go to voice-nav and are never sent to the chat. Off: every turn goes to the chat.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "navWakeWords",
+        "title": "Navigation: wake words",
+        "description": "Comma-separated. What the transcriber may write for \"Orca\". Case is ignored; a space makes a two-word alias.",
+        "type": "string",
+        "default": "orca, orka, orcas, or ca, okra"
+      },
+      {
+        "key": "navCommand",
+        "title": "Navigation: command",
+        "description": "The voice-nav command a navigation turn runs, when Orca can run commands from plugins.",
+        "type": "string",
+        "default": "plugin:local.voice-nav/voice-nav.go"
+      },
+      {
+        "key": "navDevFolder",
+        "title": "Navigation: voice-nav folder",
+        "description": "Folder of the voice-nav plugin, used when Orca can't run its command. Empty: navigation says it isn't available.",
+        "type": "string",
+        "default": ""
       }
     ],
     "panels": [

@@ -1,0 +1,178 @@
+import { assert, test } from 'orca/testing'
+import { detectNav, navAnswer, parseWakeWords, DEFAULT_WAKE_WORDS } from './navgate'
+
+const WORDS = parseWakeWords(DEFAULT_WAKE_WORDS)
+const NAV_VERBS = ['go', 'open', 'show', 'switch', 'take', 'jump', 'focus', 'close', 'hide', 'toggle', 'back', 'forward', 'next', 'previous', 'find', 'bring', 'maximize', 'minimize', 'restore', 'select', 'pick', 'approve', 'allow', 'deny', 'answer']
+const idle = (t: string) => detectNav(t, { wakeWords: WORDS, armed: false })
+const armed = (t: string) => detectNav(t, { wakeWords: WORDS, armed: true })
+const navUtterance = (t: string) => {
+  const d = idle(t)
+  assert.equal(d.nav, true, t)
+  return d.nav === true ? d.utterance : ''
+}
+
+test('the default wake words parse to the alias list, the two-word alias included', () => {
+  assert.deepEqual(WORDS, ['orca', 'orka', 'orcas', 'or ca', 'okra'])
+  assert.deepEqual(parseWakeWords(' Orca ,, orca , Or  Ca. '), ['orca', 'or ca'])
+  assert.deepEqual(parseWakeWords(''), [])
+})
+
+test('a wake word then a command is navigation, with the rest as the utterance', () => {
+  assert.equal(navUtterance('Orca, go to snowstorm lite'), 'go to snowstorm lite')
+  assert.equal(navUtterance('orca go to the ports panel'), 'go to the ports panel')
+  assert.equal(navUtterance('Orka, switch to the governor chat'), 'switch to the governor chat')
+  assert.equal(navUtterance('Orca: open voice settings'), 'open voice settings')
+  assert.equal(navUtterance('Orca! show me the ports'), 'show me the ports')
+  assert.equal(navUtterance('Orca? go back'), 'go back')
+  assert.equal(navUtterance('Orcas, next tab'), 'next tab')
+})
+
+test('a greeting before the wake word is dropped', () => {
+  assert.equal(navUtterance('Okay Orca, next tab'), 'next tab')
+  assert.equal(navUtterance('Hey, orca, focus the terminal'), 'focus the terminal')
+  assert.equal(navUtterance('ok orca show me the ports'), 'show me the ports')
+})
+
+test('the two-word and other aliases are wake words', () => {
+  assert.equal(navUtterance('or ca, go to the chat'), 'go to the chat')
+  assert.equal(navUtterance('Okra show me the ports'), 'show me the ports')
+  assert.equal(navUtterance('OR CA: open settings'), 'open settings')
+})
+
+test('a bare wake word, or one followed only by punctuation, arms navigation', () => {
+  assert.deepEqual(idle('Orca.'), { nav: 'arm' })
+  assert.deepEqual(idle('Orca'), { nav: 'arm' })
+  assert.deepEqual(idle('Orca,'), { nav: 'arm' })
+  assert.deepEqual(idle('Okay Orca.'), { nav: 'arm' })
+  assert.deepEqual(idle('ORCA?'), { nav: 'arm' })
+})
+
+test('wake words are case-insensitive, and the transcriber punctuation is ignored', () => {
+  assert.equal(navUtterance('ORCA, GO TO THE README'), 'GO TO THE README')
+  assert.equal(navUtterance('  orca,   go   to the ports  '), 'go   to the ports')
+})
+
+test('a wake word with a following word that is not a command is dictation', () => {
+  for (const t of ['Orca has a bug in the plugin API', 'Orca plugin is broken', 'Orca 2 needs a fix', 'Orca is slow']) {
+    const d = idle(t)
+    assert.equal(d.nav, false, t)
+  }
+})
+
+test("the possessive is never a wake word", () => {
+  assert.equal(idle("Orca's plugin host needs a tabs method").nav, false)
+  assert.equal(idle("orca’s plugin host needs a tabs method").nav, false)
+  assert.equal(idle("Orca's, go to the README").nav, false)
+})
+
+test('a longer word that starts with a wake word is not one', () => {
+  assert.equal(idle('orchestration is slow').nav, false)
+  assert.equal(idle('orcastration go to the chat').nav, false)
+  assert.equal(idle('or cabbage go to the chat').nav, false)
+  assert.equal(idle('okrafarm go to the chat').nav, false)
+})
+
+test('the wake word in the middle of a turn is not one', () => {
+  assert.deepEqual(idle('the orca plugin is broken'), { nav: false, reason: 'no wake word' })
+  assert.equal(idle('go to the README and fix the typo').nav, false)
+  assert.equal(idle('tell the agent to run the tests again').nav, false)
+  assert.equal(idle('Please add a test for the parser').nav, false)
+  assert.equal(idle('um tell orca to go and check').nav, false)
+})
+
+test('dictation phrases from the spec stay with the chat', () => {
+  for (const t of [
+    'Orca has a bug in the plugin API',
+    "Orca's plugin host needs a tabs method",
+    'the orca plugin is broken',
+    'go to the README and fix the typo',
+    'tell the agent to run the tests again',
+    'orchestration is slow'
+  ]) {
+    assert.equal(idle(t).nav, false, t)
+  }
+})
+
+test('empty and blank transcripts are not navigation', () => {
+  assert.deepEqual(idle(''), { nav: false, reason: 'empty' })
+  assert.deepEqual(idle('   '), { nav: false, reason: 'empty' })
+  assert.deepEqual(armed(''), { nav: false, reason: 'empty' })
+})
+
+test('armed: any non-empty turn is navigation, reason armed', () => {
+  assert.deepEqual(armed('show me the ports'), { nav: true, utterance: 'show me the ports', reason: 'armed' })
+  assert.deepEqual(armed('the governor chat'), { nav: true, utterance: 'the governor chat', reason: 'armed' })
+  assert.deepEqual(armed('Okay.'), { nav: true, utterance: 'Okay.', reason: 'armed' })
+  assert.deepEqual(armed('Orca has a bug'), { nav: true, utterance: 'has a bug', reason: 'armed' })
+})
+
+test('armed: a leading wake word is taken off the utterance', () => {
+  assert.deepEqual(armed('Orca, go to snowstorm lite'), { nav: true, utterance: 'go to snowstorm lite', reason: 'armed' })
+  assert.deepEqual(armed('orca next tab'), { nav: true, utterance: 'next tab', reason: 'armed' })
+})
+
+test('armed: a wake word alone arms again', () => {
+  assert.deepEqual(armed('Orca.'), { nav: 'arm' })
+})
+
+test('parseWakeWords drops blanks and duplicates, and lowercases', () => {
+  assert.deepEqual(parseWakeWords('Orca, orca, ,OKRA'), ['orca', 'okra'])
+  assert.deepEqual(parseWakeWords('orca, or  ca'), ['orca', 'or ca'])
+})
+
+test('navAnswer: a move says where it went, with the note when there is one', () => {
+  assert.deepEqual(navAnswer({ result: 'action', label: 'snowstorm lite' }), { outcome: 'went', said: 'Now in snowstorm lite' })
+  assert.deepEqual(navAnswer({ result: 'action', label: 'Ports', note: 'Pick the chat tab there.' }), {
+    outcome: 'went',
+    said: 'Now in Ports. Pick the chat tab there.'
+  })
+})
+
+test('navAnswer: blocked, none and error', () => {
+  assert.deepEqual(navAnswer({ result: 'action', label: 'Ports', blocked: 'It is on the other server.' }), {
+    outcome: 'blocked',
+    said: "Found Ports, but I can't go there: It is on the other server."
+  })
+  assert.deepEqual(navAnswer({ result: 'none' }), { outcome: 'none', said: "I couldn't find that." })
+  assert.deepEqual(navAnswer({ result: 'error', error: 'boom' }), { outcome: 'error', said: 'Navigation failed.' })
+})
+
+// One test per case, so a failing phrase names itself.
+const NAV_CASES: [string, string][] = [
+  ['Orca, go to snowstorm lite', 'go to snowstorm lite'],
+  ['orca go to the ports panel', 'go to the ports panel'],
+  ['Orka, switch to the governor chat', 'switch to the governor chat'],
+  ['Okay Orca, next tab', 'next tab'],
+  ['Orca: open voice settings', 'open voice settings'],
+  ['Orcas, previous workspace', 'previous workspace'],
+  ['Or ca, take me to the README', 'take me to the README'],
+  ['Okra, find the diff', 'find the diff']
+]
+for (const [said, utterance] of NAV_CASES) {
+  test(`nav case: "${said}"`, () => {
+    assert.deepEqual(idle(said), { nav: true, utterance, reason: 'wake-word' })
+  })
+}
+
+const ARM_CASES = ['Orca.', 'Orca', 'Okay Orca.']
+for (const said of ARM_CASES) {
+  test(`arm case: "${said}"`, () => assert.deepEqual(idle(said), { nav: 'arm' }))
+}
+
+const DICTATION_CASES = [
+  'Orca has a bug in the plugin API',
+  "Orca's plugin host needs a tabs method",
+  'the orca plugin is broken',
+  'go to the README and fix the typo',
+  'tell the agent to run the tests again',
+  'orchestration is slow',
+  'Orca is slow',
+  'Please add a test for the parser'
+]
+for (const said of DICTATION_CASES) {
+  test(`dictation case: "${said}"`, () => assert.equal(idle(said).nav, false))
+}
+
+for (const verb of NAV_VERBS) {
+  test(`nav verb after the wake word: ${verb}`, () => assert.equal(idle(`Orca ${verb} it`).nav, true))
+}

@@ -21,6 +21,8 @@ export type VoiceState = {
   // The devices in use, as the panel names them.
   mic?: string
   speaker?: string
+  // The next turn is a navigation command (armed by "Orca." or the nav key).
+  navArmed?: boolean
 }
 export type Device = { name: string; description: string }
 export type SttModel = { id: string; description: string; available: boolean }

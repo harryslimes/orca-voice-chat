@@ -64,6 +64,28 @@ Talk to an [Orca](https://github.com/stablyai/orca) chat out loud and hear its r
   chat wherever you go. Pinned voice never starts a chat and plays every reply.
 - **Announce switch** set to `voice` says "Now talking to …" after a switch, once things are quiet.
 
+## Navigation
+
+Say a navigation command in the same breath as talking to the agent, and it goes to the voice-nav plugin, not
+the chat: "Orca, go to the snowstorm lite workspace". Voice says the answer ("Now in snowstorm lite", "I couldn't
+find that") and the chat receives nothing.
+
+- **Wake word.** A turn that starts with "Orca" (or an alias in *Navigation: wake words*), followed by a comma,
+  a full stop, or a navigation word (go, open, show, switch, take, jump, focus, close, hide, toggle, back,
+  forward, next, previous, find, bring, maximize, minimize, restore, select, pick, approve, allow, deny, answer), is
+  navigation. A greeting before it ("Okay Orca, next tab") is fine. "Orca has a bug" and "Orca's plugin" are
+  dictation.
+- **"Orca." on its own** says "Yes?" and arms navigation for the next turn, for 8 seconds.
+- **Nav key, Ctrl+Alt+N** ("Voice chat: next turn is navigation"), arms the next turn too. In push to talk it also
+  starts the turn, and the next press sends it.
+- While armed, the status bar and panel say "Navigation".
+- Each decision is logged as `nav-gate: nav|dictation (reason) "first 60 characters"` in `orca plugin logs
+  voice-chat`. Use those lines to tune the wake words.
+- Settings: *Navigation* turns it on and off; *Navigation: wake words*; *Navigation: command* (the voice-nav
+  command); *Navigation: voice-nav folder* (the voice-nav plugin's folder, used while Orca can't run plugin commands).
+  With no way to reach voice-nav, navigation says "Navigation isn't available right now" and the chat receives
+  nothing.
+
 ## Settings
 
 Everything is in Settings → Plugins → Voice chat. The Voice panel shows the ones you'd change mid-conversation
