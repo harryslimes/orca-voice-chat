@@ -112,7 +112,7 @@ export default function activate(api: OrcaWorkerApi): void {
     if (session && (key === 'acknowledge' || key.startsWith('ack'))) void session.loadAcks()
     if (session && key === 'sttModel') void setting('sttModel', '').then((m) => session?.applySttModel(m))
     if (session && key === 'targetMode') void targetMode().then((m) => session?.setMode(m))
-    if (session && (key === 'deviceMatch' || key === 'outputMatch')) {
+    if (session && (key === 'deviceMatch' || key === 'outputMatch' || key === 'echoCancellation')) {
       // Typed in Settings, this fires per keystroke: reopen once the typing stops.
       if (deviceTimer) clearTimeout(deviceTimer)
       deviceTimer = setTimeout(() => void session?.restartAudio(), 1000)
