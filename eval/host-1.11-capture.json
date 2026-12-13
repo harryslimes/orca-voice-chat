@@ -1,0 +1,486 @@
+{
+ "pages": [
+  {
+   "id": "agents",
+   "title": "Agents",
+   "group": "AI Capabilities"
+  },
+  {
+   "id": "mcp-servers",
+   "title": "MCP servers",
+   "group": "AI Capabilities"
+  },
+  {
+   "id": "accounts",
+   "title": "AI Provider Accounts",
+   "group": "AI Capabilities"
+  },
+  {
+   "id": "orchestration",
+   "title": "Orchestration",
+   "group": "AI Capabilities"
+  },
+  {
+   "id": "computer-use",
+   "title": "Computer Use",
+   "group": "AI Capabilities"
+  },
+  {
+   "id": "voice",
+   "title": "Voice",
+   "group": "AI Capabilities"
+  },
+  {
+   "id": "orca-account",
+   "title": "Orca Account",
+   "group": "Set Up"
+  },
+  {
+   "id": "setup-guide",
+   "title": "Onboarding checklist",
+   "group": "Set Up"
+  },
+  {
+   "id": "general",
+   "title": "General",
+   "group": "Preferences"
+  },
+  {
+   "id": "workspace-cleanup",
+   "title": "Workspace Cleanup",
+   "group": "Set Up"
+  },
+  {
+   "id": "integrations",
+   "title": "Integrations",
+   "group": "Set Up"
+  },
+  {
+   "id": "mobile",
+   "title": "Mobile",
+   "group": "Set Up"
+  },
+  {
+   "id": "bots",
+   "title": "Bots",
+   "group": "Set Up"
+  },
+  {
+   "id": "automations",
+   "title": "Automations",
+   "group": "Workflows"
+  },
+  {
+   "id": "artifacts",
+   "title": "Artifacts",
+   "group": "Workflows"
+  },
+  {
+   "id": "share-skills",
+   "title": "Share Skills",
+   "group": "Workflows"
+  },
+  {
+   "id": "shared-links",
+   "title": "Shared links",
+   "group": "Workflows"
+  },
+  {
+   "id": "session-history",
+   "title": "Agent Session Search",
+   "group": "Workflows"
+  },
+  {
+   "id": "git",
+   "title": "Git & Source Control",
+   "group": "Workflows"
+  },
+  {
+   "id": "tasks",
+   "title": "Task Sources",
+   "group": "Workflows"
+  },
+  {
+   "id": "terminal",
+   "title": "Terminal",
+   "group": "Workflows"
+  },
+  {
+   "id": "quick-commands",
+   "title": "Quick Commands",
+   "group": "Workflows"
+  },
+  {
+   "id": "browser",
+   "title": "Browser",
+   "group": "Workflows"
+  },
+  {
+   "id": "mobile-emulator",
+   "title": "Mobile Emulator",
+   "group": "Workflows"
+  },
+  {
+   "id": "appearance",
+   "title": "Appearance",
+   "group": "Preferences"
+  },
+  {
+   "id": "chat",
+   "title": "Chat UI",
+   "group": "Preferences"
+  },
+  {
+   "id": "input",
+   "title": "Input & Editing",
+   "group": "Preferences"
+  },
+  {
+   "id": "notifications",
+   "title": "Notifications",
+   "group": "Preferences"
+  },
+  {
+   "id": "shortcuts",
+   "title": "Shortcuts",
+   "group": "Preferences"
+  },
+  {
+   "id": "stats",
+   "title": "Stats & Usage",
+   "group": "Preferences"
+  },
+  {
+   "id": "ssh",
+   "title": "SSH Hosts",
+   "group": "Remote Hosts"
+  },
+  {
+   "id": "servers",
+   "title": "Remote Orca Servers",
+   "group": "Remote Hosts"
+  },
+  {
+   "id": "privacy",
+   "title": "Privacy & Telemetry",
+   "group": "Privacy & Security"
+  },
+  {
+   "id": "advanced",
+   "title": "Advanced",
+   "group": "Advanced"
+  },
+  {
+   "id": "dev",
+   "title": "Dev Tools",
+   "group": "Advanced"
+  },
+  {
+   "id": "experimental",
+   "title": "Experimental",
+   "group": "Experimental"
+  },
+  {
+   "id": "plugins",
+   "title": "Plugins",
+   "group": "Experimental"
+  },
+  {
+   "id": "plugin:local.hello-worker-panel",
+   "title": "Hello Worker Panel",
+   "group": "Experimental"
+  },
+  {
+   "id": "plugin:local.voice-nav",
+   "title": "Voice nav",
+   "group": "Experimental"
+  },
+  {
+   "id": "project-settings",
+   "title": "Project Settings",
+   "group": null
+  }
+ ],
+ "commands": [
+  {
+   "id": "worktree.history.back",
+   "title": "Worktree History Back",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "worktree.history.forward",
+   "title": "Worktree History Forward",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "sidebar.left.toggle",
+   "title": "Toggle Sidebar",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "sidebar.sleepingWorkspaces.toggle",
+   "title": "Toggle Sleeping Workspaces",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "floatingWorkspace.maximize",
+   "title": "Maximize Floating Workspace Panel",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "tab.rename",
+   "title": "Rename active tab",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "workspace.rename",
+   "title": "Rename worktree",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "workspace.openBoard",
+   "title": "Toggle Workspace Board",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "view.tasks",
+   "title": "Open Tasks",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "sidebar.right.toggle",
+   "title": "Toggle Right Sidebar",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "sidebar.explorer.toggle",
+   "title": "Show Explorer",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "sidebar.search.toggle",
+   "title": "Show Search",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "sidebar.sourceControl.toggle",
+   "title": "Show Source Control",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "sidebar.checks.toggle",
+   "title": "Show Checks",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "sidebar.ports.toggle",
+   "title": "Show Ports",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "tab.nextAllTypes",
+   "title": "Next tab (all types)",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "tab.previousAllTypes",
+   "title": "Previous tab (all types)",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "tab.nextSameType",
+   "title": "Next tab (same type)",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "tab.previousSameType",
+   "title": "Previous tab (same type)",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "tab.previousRecent",
+   "title": "Previous recent tab",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "tab.nextTerminal",
+   "title": "Next terminal tab",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "tab.previousTerminal",
+   "title": "Previous terminal tab",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "tab.close",
+   "title": "Close active tab",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "tab.reopenClosed",
+   "title": "Reopen closed tab",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "tab.moveLeft",
+   "title": "Move active tab left",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "tab.moveRight",
+   "title": "Move active tab right",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "app.settings",
+   "title": "Open Settings",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "view.plugins",
+   "title": "Open Plugins",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "dashboard.toggle",
+   "title": "Toggle Agent Dashboard",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "worktree.palette",
+   "title": "Search everything",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "worktree.quickOpen",
+   "title": "Go to File",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "floatingTerminal.toggle",
+   "title": "Toggle Floating Terminal",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "floatingWorkspace.minimize",
+   "title": "Minimize Floating Workspace Panel",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "sidebar.childWorkspaces.toggle",
+   "title": "Toggle Child Workspaces",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "editor.toggleChangesView",
+   "title": "Toggle Changes View",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "pane.toggleMaximize",
+   "title": "Maximize / restore active pane",
+   "source": "orca",
+   "pluginKey": null,
+   "callable": false
+  },
+  {
+   "id": "plugin:local.probe/probe.echo",
+   "title": "Probe: echo",
+   "source": "plugin",
+   "pluginKey": "local.probe",
+   "callable": true
+  },
+  {
+   "id": "plugin:local.probe-b/b.echo",
+   "title": "B: echo",
+   "source": "plugin",
+   "pluginKey": "local.probe-b",
+   "callable": true
+  },
+  {
+   "id": "plugin:local.voice-nav/voice-nav.go",
+   "title": "Voice nav: go to\u2026 (takes { utterance })",
+   "source": "plugin",
+   "pluginKey": "local.voice-nav",
+   "callable": true
+  },
+  {
+   "id": "plugin:local.voice-nav/voice-nav.rebuild",
+   "title": "Voice nav: rebuild navigation map",
+   "source": "plugin",
+   "pluginKey": "local.voice-nav",
+   "callable": false
+  }
+ ]
+}

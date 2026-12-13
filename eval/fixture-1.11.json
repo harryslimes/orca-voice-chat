@@ -1,0 +1,2949 @@
+{
+ "name": "fixture-1.11",
+ "snapshot": {
+  "orcaVersion": "1.4.308",
+  "projects": [
+   {
+    "id": "53155124-5fcf-4534-9e5e-6b4ac42685cb",
+    "name": "~"
+   },
+   {
+    "id": "eaeddad7-fe9e-4b8f-8597-7a996654868b",
+    "name": "medical-embeddings"
+   },
+   {
+    "id": "33b4298d-a018-41db-a178-ed6aebf9cb45",
+    "name": "qwen38-27b-rtx3090"
+   },
+   {
+    "id": "fb33f0d9-9317-4474-9966-194f5063de15",
+    "name": "snomed/snomed-ct-entity-linking"
+   },
+   {
+    "id": "09f8a2de-bdb1-4db2-a72e-f7672ca1124b",
+    "name": "snomed/snomed-ct-entity-linking-super-dictionary"
+   },
+   {
+    "id": "4505ad1b-52da-45c2-9683-a6cbe00f1470",
+    "name": "snomed/snomed-entity-linking-challenge-span-cluster-investigation"
+   },
+   {
+    "id": "7f096627-a302-4a98-86f8-328987201973",
+    "name": "snomed/snomed-hybrid-search"
+   },
+   {
+    "id": "363a5bdc-1b06-4750-8c61-be4f9f9adf43",
+    "name": "snomed/snomed_embeddings_clustering"
+   },
+   {
+    "id": "282c2cec-559b-49e2-8031-bfee55386e94",
+    "name": "snomed/snomed_translation_poc_2"
+   },
+   {
+    "id": "f664437a-c431-4550-a947-6faffb47ff07",
+    "name": "snomed/snowstorm"
+   },
+   {
+    "id": "fe3df9e4-ecb5-4a0e-a98d-18bd96c5f6d8",
+    "name": "snomed/snowstorm-lite"
+   },
+   {
+    "id": "d9ad712e-c8e5-4177-9908-f4bd719ce6e9",
+    "name": "snomed/snowstorm-mcp"
+   },
+   {
+    "id": "481d48d3-0fa1-49bc-8b1d-0efc14b81b26",
+    "name": "interpretability/llm-hallucinations-report"
+   },
+   {
+    "id": "082dffd6-adcf-4da3-ab95-f83c6834d50b",
+    "name": "interpretability/raglens"
+   },
+   {
+    "id": "7912f666-8797-4593-9812-cb5b8af08ade",
+    "name": "interpretability/raglens-new-version"
+   },
+   {
+    "id": "c5ab73d6-ec18-4686-a211-ae0fa29ad025",
+    "name": "interpretability/raglens_reproduction"
+   },
+   {
+    "id": "38562de2-58e3-4db4-a075-4b79b90044b5",
+    "name": "interpretability/sae-feature-quantization-study"
+   },
+   {
+    "id": "e630b9a3-b91d-4666-9f40-8734b678c860",
+    "name": "interpretability/platos-key"
+   },
+   {
+    "id": "6deeb073-948e-4a07-833e-441307d57ff9",
+    "name": "interpretability/subliminal_learning_detection"
+   },
+   {
+    "id": "382d3c11-459a-4d0d-8484-b6936428cd80",
+    "name": "snomed/llm-chain-entity-extraction"
+   },
+   {
+    "id": "92913e7f-a64a-492d-947c-d1f3b87d484f",
+    "name": "snomed/entity-linking-models"
+   },
+   {
+    "id": "20709f99-448d-45e4-94d9-830e55c9be38",
+    "name": "snomed/biobert_embedding"
+   },
+   {
+    "id": "17d3ca84-7c09-4f16-bfa6-ca4e27a025d1",
+    "name": "research/mash"
+   },
+   {
+    "id": "9547063e-b23f-494a-8fda-b3db4847b518",
+    "name": "research/refusal-bypasser"
+   },
+   {
+    "id": "cb66ea2b-cb48-47ba-80e2-5b7b824e6e72",
+    "name": "research/agentic-time-estimation"
+   },
+   {
+    "id": "a861dc2a-77ea-406f-a470-be6b569e8e38",
+    "name": "research/lm-evaluation-harness"
+   },
+   {
+    "id": "af4d2604-ebb2-4c8e-b591-621f41730af6",
+    "name": "writing/ai-writing-graph-assistant"
+   },
+   {
+    "id": "1f414ab6-8f38-4d16-8262-a7f88c3e4ea7",
+    "name": "writing/pdnc-lrec2022"
+   },
+   {
+    "id": "17a80b10-2768-4250-b088-17f61e2abdb9",
+    "name": "inference/model-serving"
+   },
+   {
+    "id": "c837582b-bd0c-49fe-b01d-1d295e0f0f44",
+    "name": "inference/qwen3-8-flash-next-testing"
+   },
+   {
+    "id": "a60649c3-e224-4cee-8fbc-d733e21f43a9",
+    "name": "inference/EETQ"
+   },
+   {
+    "id": "db5303e4-2bf8-4e8a-8c13-ce73b5a67438",
+    "name": "inference/fairseq-0.12.2"
+   },
+   {
+    "id": "cedef192-d651-40e7-bafb-901e716450a6",
+    "name": "inference/onnx_runtime"
+   },
+   {
+    "id": "a41a63b0-76be-45e5-b0d7-fdb7e9def44b",
+    "name": "inference/pt-to-onnx"
+   },
+   {
+    "id": "97bf4423-4e57-4edd-835d-0dd0a6faa6d3",
+    "name": "inference/sparse_attention_model"
+   },
+   {
+    "id": "8433f843-b158-4228-a9a8-5b5f781c2a00",
+    "name": "voice/audiobook-voice-pipeline"
+   },
+   {
+    "id": "538d3e32-d53e-4050-bd51-d2363515acd1",
+    "name": "voice/gemma12-voice-chat"
+   },
+   {
+    "id": "9a2f58b4-ef9d-415e-b40d-4c173fd731c8",
+    "name": "agents/burr_agent_flow"
+   },
+   {
+    "id": "c61773eb-c9c3-4de9-a845-b4dfd7baf2ad",
+    "name": "agents/burr_test"
+   },
+   {
+    "id": "7fe58f26-0f9b-43f9-9009-1879795e3080",
+    "name": "agents/llama_index_poc"
+   },
+   {
+    "id": "1029d828-ee92-40d6-aa5b-599bdbfe6213",
+    "name": "agents/her"
+   },
+   {
+    "id": "b1b80cb9-2171-4f19-893e-99ed18d49a6d",
+    "name": "agents/planet-atelier"
+   },
+   {
+    "id": "0fa849e2-d0f5-43f3-b601-7fe66fba8076",
+    "name": "video/kubrick"
+   },
+   {
+    "id": "9ac11e68-59bc-41bf-9e3b-e93f437a41d1",
+    "name": "video/cut-time-extractor"
+   },
+   {
+    "id": "3ecd6760-1953-41fa-9b00-fe0e4882951e",
+    "name": "tools/picopedia"
+   },
+   {
+    "id": "be0452a4-6eb4-4479-9d30-7fbb6f19fa11",
+    "name": "tools/GLiNER2"
+   },
+   {
+    "id": "76866603-a22e-48cf-8630-922c95367483",
+    "name": "tools/devcontainer-project-template"
+   },
+   {
+    "id": "26262645-8b15-4800-bb2d-cd30ea7bb96b",
+    "name": "tools/account_generator"
+   },
+   {
+    "id": "2a3180e6-0768-4612-8c89-7a9c9b27f1e4",
+    "name": "tools/reddit-post-image-scraper"
+   },
+   {
+    "id": "5a9bb413-c151-4f59-9441-2ff04f80854d",
+    "name": "misc/Lenia"
+   },
+   {
+    "id": "8536b52d-5b6d-4c7c-8f69-86ddf4b64b7a",
+    "name": "misc/compressed_images"
+   },
+   {
+    "id": "d68716e3-15d8-4ec2-bfc2-ffa71c79abc5",
+    "name": "catalog/project-survey"
+   },
+   {
+    "id": "runtime:tensorfold|repo-tensorfold",
+    "name": "tensorfold"
+   },
+   {
+    "id": "runtime:local-server|repo-voice-chat",
+    "name": "voice-chat"
+   }
+  ],
+  "workspaces": [
+   {
+    "id": "53155124-5fcf-4534-9e5e-6b4ac42685cb::/home/john230",
+    "name": "~",
+    "kind": "folder",
+    "project": "~",
+    "projectId": "53155124-5fcf-4534-9e5e-6b4ac42685cb",
+    "path": "/home/john230",
+    "branch": null,
+    "state": "inactive",
+    "lastActivityAt": 1797113515828
+   },
+   {
+    "id": "eaeddad7-fe9e-4b8f-8597-7a996654868b::/home/jc230/Projects_WSL2/medical-embeddings",
+    "name": "medical-embeddings",
+    "kind": "worktree",
+    "project": "medical-embeddings",
+    "projectId": "eaeddad7-fe9e-4b8f-8597-7a996654868b",
+    "path": "/home/jc230/Projects_WSL2/medical-embeddings",
+    "branch": null,
+    "lastActivityAt": 1797112462774
+   },
+   {
+    "id": "33b4298d-a018-41db-a178-ed6aebf9cb45::/home/jc230/Projects_WSL2/qwen38-27b-rtx3090",
+    "name": "qwen38-27b-rtx3090",
+    "kind": "worktree",
+    "project": "qwen38-27b-rtx3090",
+    "projectId": "33b4298d-a018-41db-a178-ed6aebf9cb45",
+    "path": "/home/jc230/Projects_WSL2/qwen38-27b-rtx3090",
+    "branch": null,
+    "lastActivityAt": 1797112467855
+   },
+   {
+    "id": "fb33f0d9-9317-4474-9966-194f5063de15::/home/jc230/Projects_WSL2/SNOMED/snomed-ct-entity-linking",
+    "name": "opus-rule-generation",
+    "kind": "worktree",
+    "project": "snomed/snomed-ct-entity-linking",
+    "projectId": "fb33f0d9-9317-4474-9966-194f5063de15",
+    "path": "/home/jc230/Projects_WSL2/SNOMED/snomed-ct-entity-linking",
+    "branch": "opus-rule-generation",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "09f8a2de-bdb1-4db2-a72e-f7672ca1124b::/home/jc230/Projects_WSL2/SNOMED/snomed-ct-entity-linking-super-dictionary",
+    "name": "main",
+    "kind": "worktree",
+    "project": "snomed/snomed-ct-entity-linking-super-dictionary",
+    "projectId": "09f8a2de-bdb1-4db2-a72e-f7672ca1124b",
+    "path": "/home/jc230/Projects_WSL2/SNOMED/snomed-ct-entity-linking-super-dictionary",
+    "branch": "main",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "4505ad1b-52da-45c2-9683-a6cbe00f1470::/home/jc230/Projects_WSL2/SNOMED/snomed-entity-linking-challenge-span-cluster-investigation",
+    "name": "snomed-entity-linking-challenge-span-cluster-investigation",
+    "kind": "worktree",
+    "project": "snomed/snomed-entity-linking-challenge-span-cluster-investigation",
+    "projectId": "4505ad1b-52da-45c2-9683-a6cbe00f1470",
+    "path": "/home/jc230/Projects_WSL2/SNOMED/snomed-entity-linking-challenge-span-cluster-investigation",
+    "branch": null,
+    "lastActivityAt": 1797120049338
+   },
+   {
+    "id": "7f096627-a302-4a98-86f8-328987201973::/home/jc230/Projects_WSL2/SNOMED/snomed-hybrid-search",
+    "name": "main",
+    "kind": "worktree",
+    "project": "snomed/snomed-hybrid-search",
+    "projectId": "7f096627-a302-4a98-86f8-328987201973",
+    "path": "/home/jc230/Projects_WSL2/SNOMED/snomed-hybrid-search",
+    "branch": "main",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "363a5bdc-1b06-4750-8c61-be4f9f9adf43::/home/jc230/Projects_WSL2/SNOMED/snomed_embeddings_clustering",
+    "name": "snomed_embeddings_clustering",
+    "kind": "worktree",
+    "project": "snomed/snomed_embeddings_clustering",
+    "projectId": "363a5bdc-1b06-4750-8c61-be4f9f9adf43",
+    "path": "/home/jc230/Projects_WSL2/SNOMED/snomed_embeddings_clustering",
+    "branch": null,
+    "lastActivityAt": 1797120049338
+   },
+   {
+    "id": "282c2cec-559b-49e2-8031-bfee55386e94::/home/jc230/Projects_WSL2/SNOMED/snomed_translation_poc_2",
+    "name": "master",
+    "kind": "worktree",
+    "project": "snomed/snomed_translation_poc_2",
+    "projectId": "282c2cec-559b-49e2-8031-bfee55386e94",
+    "path": "/home/jc230/Projects_WSL2/SNOMED/snomed_translation_poc_2",
+    "branch": "master",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "f664437a-c431-4550-a947-6faffb47ff07::/home/jc230/Projects_WSL2/SNOMED/snowstorm",
+    "name": "master",
+    "kind": "worktree",
+    "project": "snomed/snowstorm",
+    "projectId": "f664437a-c431-4550-a947-6faffb47ff07",
+    "path": "/home/jc230/Projects_WSL2/SNOMED/snowstorm",
+    "branch": "master",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "fe3df9e4-ecb5-4a0e-a98d-18bd96c5f6d8::/home/jc230/Projects_WSL2/SNOMED/snowstorm-lite",
+    "name": "master",
+    "kind": "worktree",
+    "project": "snomed/snowstorm-lite",
+    "projectId": "fe3df9e4-ecb5-4a0e-a98d-18bd96c5f6d8",
+    "path": "/home/jc230/Projects_WSL2/SNOMED/snowstorm-lite",
+    "branch": "master",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "d9ad712e-c8e5-4177-9908-f4bd719ce6e9::/home/jc230/Projects_WSL2/SNOMED/snowstorm-mcp",
+    "name": "snowstorm-mcp",
+    "kind": "worktree",
+    "project": "snomed/snowstorm-mcp",
+    "projectId": "d9ad712e-c8e5-4177-9908-f4bd719ce6e9",
+    "path": "/home/jc230/Projects_WSL2/SNOMED/snowstorm-mcp",
+    "branch": null,
+    "lastActivityAt": 1797120049352
+   },
+   {
+    "id": "481d48d3-0fa1-49bc-8b1d-0efc14b81b26::/home/jc230/Projects_WSL2/interpretability/llm-hallucinations-report",
+    "name": "master",
+    "kind": "worktree",
+    "project": "interpretability/llm-hallucinations-report",
+    "projectId": "481d48d3-0fa1-49bc-8b1d-0efc14b81b26",
+    "path": "/home/jc230/Projects_WSL2/interpretability/llm-hallucinations-report",
+    "branch": "master",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "082dffd6-adcf-4da3-ab95-f83c6834d50b::/home/jc230/Projects_WSL2/interpretability/raglens",
+    "name": "master",
+    "kind": "worktree",
+    "project": "interpretability/raglens",
+    "projectId": "082dffd6-adcf-4da3-ab95-f83c6834d50b",
+    "path": "/home/jc230/Projects_WSL2/interpretability/raglens",
+    "branch": "master",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "7912f666-8797-4593-9812-cb5b8af08ade::/home/jc230/Projects_WSL2/interpretability/raglens-new-version",
+    "name": "main",
+    "kind": "worktree",
+    "project": "interpretability/raglens-new-version",
+    "projectId": "7912f666-8797-4593-9812-cb5b8af08ade",
+    "path": "/home/jc230/Projects_WSL2/interpretability/raglens-new-version",
+    "branch": "main",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "c5ab73d6-ec18-4686-a211-ae0fa29ad025::/home/jc230/Projects_WSL2/interpretability/raglens_reproduction",
+    "name": "ragtruth-analysis",
+    "kind": "worktree",
+    "project": "interpretability/raglens_reproduction",
+    "projectId": "c5ab73d6-ec18-4686-a211-ae0fa29ad025",
+    "path": "/home/jc230/Projects_WSL2/interpretability/raglens_reproduction",
+    "branch": "ragtruth-analysis",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "38562de2-58e3-4db4-a075-4b79b90044b5::/home/jc230/Projects_WSL2/interpretability/sae-feature-quantization-study",
+    "name": "main",
+    "kind": "worktree",
+    "project": "interpretability/sae-feature-quantization-study",
+    "projectId": "38562de2-58e3-4db4-a075-4b79b90044b5",
+    "path": "/home/jc230/Projects_WSL2/interpretability/sae-feature-quantization-study",
+    "branch": "main",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "e630b9a3-b91d-4666-9f40-8734b678c860::/home/jc230/Projects_WSL2/interpretability/platos-key",
+    "name": "interpretability/platos-key",
+    "kind": "worktree",
+    "project": "interpretability/platos-key",
+    "projectId": "e630b9a3-b91d-4666-9f40-8734b678c860",
+    "path": "/home/jc230/Projects_WSL2/interpretability/platos-key",
+    "branch": null,
+    "lastActivityAt": 1797121694224
+   },
+   {
+    "id": "6deeb073-948e-4a07-833e-441307d57ff9::/home/jc230/Projects_WSL2/interpretability/subliminal_learning_detection",
+    "name": "master",
+    "kind": "worktree",
+    "project": "interpretability/subliminal_learning_detection",
+    "projectId": "6deeb073-948e-4a07-833e-441307d57ff9",
+    "path": "/home/jc230/Projects_WSL2/interpretability/subliminal_learning_detection",
+    "branch": "master",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "382d3c11-459a-4d0d-8484-b6936428cd80::/home/jc230/Projects_WSL2/SNOMED/llm-chain-entity-extraction",
+    "name": "main",
+    "kind": "worktree",
+    "project": "snomed/llm-chain-entity-extraction",
+    "projectId": "382d3c11-459a-4d0d-8484-b6936428cd80",
+    "path": "/home/jc230/Projects_WSL2/SNOMED/llm-chain-entity-extraction",
+    "branch": "main",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "92913e7f-a64a-492d-947c-d1f3b87d484f::/home/jc230/Projects_WSL2/SNOMED/entity-linking-models",
+    "name": "snomed/entity-linking-models",
+    "kind": "worktree",
+    "project": "snomed/entity-linking-models",
+    "projectId": "92913e7f-a64a-492d-947c-d1f3b87d484f",
+    "path": "/home/jc230/Projects_WSL2/SNOMED/entity-linking-models",
+    "branch": null,
+    "lastActivityAt": 1797122168362
+   },
+   {
+    "id": "20709f99-448d-45e4-94d9-830e55c9be38::/home/jc230/Projects_WSL2/SNOMED/biobert_embedding",
+    "name": "master",
+    "kind": "worktree",
+    "project": "snomed/biobert_embedding",
+    "projectId": "20709f99-448d-45e4-94d9-830e55c9be38",
+    "path": "/home/jc230/Projects_WSL2/SNOMED/biobert_embedding",
+    "branch": "master",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "17d3ca84-7c09-4f16-bfa6-ca4e27a025d1::/home/jc230/Projects_WSL2/research/mash",
+    "name": "main",
+    "kind": "worktree",
+    "project": "research/mash",
+    "projectId": "17d3ca84-7c09-4f16-bfa6-ca4e27a025d1",
+    "path": "/home/jc230/Projects_WSL2/research/mash",
+    "branch": "main",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "9547063e-b23f-494a-8fda-b3db4847b518::/home/jc230/Projects_WSL2/research/refusal-bypasser",
+    "name": "research/refusal-bypasser",
+    "kind": "worktree",
+    "project": "research/refusal-bypasser",
+    "projectId": "9547063e-b23f-494a-8fda-b3db4847b518",
+    "path": "/home/jc230/Projects_WSL2/research/refusal-bypasser",
+    "branch": null,
+    "lastActivityAt": 1797122168362
+   },
+   {
+    "id": "cb66ea2b-cb48-47ba-80e2-5b7b824e6e72::/home/jc230/Projects_WSL2/research/agentic-time-estimation",
+    "name": "research/agentic-time-estimation",
+    "kind": "worktree",
+    "project": "research/agentic-time-estimation",
+    "projectId": "cb66ea2b-cb48-47ba-80e2-5b7b824e6e72",
+    "path": "/home/jc230/Projects_WSL2/research/agentic-time-estimation",
+    "branch": null,
+    "lastActivityAt": 1797122168362
+   },
+   {
+    "id": "a861dc2a-77ea-406f-a470-be6b569e8e38::/home/jc230/Projects_WSL2/research/lm-evaluation-harness",
+    "name": "main",
+    "kind": "worktree",
+    "project": "research/lm-evaluation-harness",
+    "projectId": "a861dc2a-77ea-406f-a470-be6b569e8e38",
+    "path": "/home/jc230/Projects_WSL2/research/lm-evaluation-harness",
+    "branch": "main",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "af4d2604-ebb2-4c8e-b591-621f41730af6::/home/jc230/Projects_WSL2/writing/ai-writing-graph-assistant",
+    "name": "fix/window-refine-default-fill",
+    "kind": "worktree",
+    "project": "writing/ai-writing-graph-assistant",
+    "projectId": "af4d2604-ebb2-4c8e-b591-621f41730af6",
+    "path": "/home/jc230/Projects_WSL2/writing/ai-writing-graph-assistant",
+    "branch": "fix/window-refine-default-fill",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "af4d2604-ebb2-4c8e-b591-621f41730af6::/home/jc230/Projects_WSL2/writing/agi-agentic-graph-view",
+    "name": "feat/agentic-graph-view",
+    "kind": "worktree",
+    "project": "writing/ai-writing-graph-assistant",
+    "projectId": "af4d2604-ebb2-4c8e-b591-621f41730af6",
+    "path": "/home/jc230/Projects_WSL2/writing/agi-agentic-graph-view",
+    "branch": "feat/agentic-graph-view",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "af4d2604-ebb2-4c8e-b591-621f41730af6::/home/jc230/Projects_WSL2/writing/awga-addressee",
+    "name": "feature/addressee-identification",
+    "kind": "worktree",
+    "project": "writing/ai-writing-graph-assistant",
+    "projectId": "af4d2604-ebb2-4c8e-b591-621f41730af6",
+    "path": "/home/jc230/Projects_WSL2/writing/awga-addressee",
+    "branch": "feature/addressee-identification",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "af4d2604-ebb2-4c8e-b591-621f41730af6::/home/jc230/Projects_WSL2/writing/awga-fanout",
+    "name": "feat/refine-cross-chapter-fanout-local",
+    "kind": "worktree",
+    "project": "writing/ai-writing-graph-assistant",
+    "projectId": "af4d2604-ebb2-4c8e-b591-621f41730af6",
+    "path": "/home/jc230/Projects_WSL2/writing/awga-fanout",
+    "branch": "feat/refine-cross-chapter-fanout-local",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "1f414ab6-8f38-4d16-8262-a7f88c3e4ea7::/home/jc230/Projects_WSL2/writing/pdnc-lrec2022",
+    "name": "master",
+    "kind": "worktree",
+    "project": "writing/pdnc-lrec2022",
+    "projectId": "1f414ab6-8f38-4d16-8262-a7f88c3e4ea7",
+    "path": "/home/jc230/Projects_WSL2/writing/pdnc-lrec2022",
+    "branch": "master",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "17a80b10-2768-4250-b088-17f61e2abdb9::/home/jc230/Projects_WSL2/inference/model-serving",
+    "name": "inference/model-serving",
+    "kind": "worktree",
+    "project": "inference/model-serving",
+    "projectId": "17a80b10-2768-4250-b088-17f61e2abdb9",
+    "path": "/home/jc230/Projects_WSL2/inference/model-serving",
+    "branch": null,
+    "lastActivityAt": 1797122174456
+   },
+   {
+    "id": "c837582b-bd0c-49fe-b01d-1d295e0f0f44::/home/jc230/Projects_WSL2/inference/qwen3-8-flash-next-testing",
+    "name": "inference/qwen3-8-flash-next-testing",
+    "kind": "worktree",
+    "project": "inference/qwen3-8-flash-next-testing",
+    "projectId": "c837582b-bd0c-49fe-b01d-1d295e0f0f44",
+    "path": "/home/jc230/Projects_WSL2/inference/qwen3-8-flash-next-testing",
+    "branch": null,
+    "lastActivityAt": 1797122174456
+   },
+   {
+    "id": "a60649c3-e224-4cee-8fbc-d733e21f43a9::/home/jc230/Projects_WSL2/inference/EETQ",
+    "name": "main",
+    "kind": "worktree",
+    "project": "inference/EETQ",
+    "projectId": "a60649c3-e224-4cee-8fbc-d733e21f43a9",
+    "path": "/home/jc230/Projects_WSL2/inference/EETQ",
+    "branch": "main",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "db5303e4-2bf8-4e8a-8c13-ce73b5a67438::/home/jc230/Projects_WSL2/inference/fairseq-0.12.2",
+    "name": "inference/fairseq-0.12.2",
+    "kind": "worktree",
+    "project": "inference/fairseq-0.12.2",
+    "projectId": "db5303e4-2bf8-4e8a-8c13-ce73b5a67438",
+    "path": "/home/jc230/Projects_WSL2/inference/fairseq-0.12.2",
+    "branch": null,
+    "lastActivityAt": 1797122174471
+   },
+   {
+    "id": "cedef192-d651-40e7-bafb-901e716450a6::/home/jc230/Projects_WSL2/inference/onnx_runtime",
+    "name": "inference/onnx_runtime",
+    "kind": "worktree",
+    "project": "inference/onnx_runtime",
+    "projectId": "cedef192-d651-40e7-bafb-901e716450a6",
+    "path": "/home/jc230/Projects_WSL2/inference/onnx_runtime",
+    "branch": null,
+    "lastActivityAt": 1797122174471
+   },
+   {
+    "id": "a41a63b0-76be-45e5-b0d7-fdb7e9def44b::/home/jc230/Projects_WSL2/inference/pt-to-onnx",
+    "name": "main",
+    "kind": "worktree",
+    "project": "inference/pt-to-onnx",
+    "projectId": "a41a63b0-76be-45e5-b0d7-fdb7e9def44b",
+    "path": "/home/jc230/Projects_WSL2/inference/pt-to-onnx",
+    "branch": "main",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "97bf4423-4e57-4edd-835d-0dd0a6faa6d3::/home/jc230/Projects_WSL2/inference/sparse_attention_model",
+    "name": "inference/sparse_attention_model",
+    "kind": "worktree",
+    "project": "inference/sparse_attention_model",
+    "projectId": "97bf4423-4e57-4edd-835d-0dd0a6faa6d3",
+    "path": "/home/jc230/Projects_WSL2/inference/sparse_attention_model",
+    "branch": null,
+    "lastActivityAt": 1797122179489
+   },
+   {
+    "id": "8433f843-b158-4228-a9a8-5b5f781c2a00::/home/jc230/Projects_WSL2/voice/audiobook-voice-pipeline",
+    "name": "voice/audiobook-voice-pipeline",
+    "kind": "worktree",
+    "project": "voice/audiobook-voice-pipeline",
+    "projectId": "8433f843-b158-4228-a9a8-5b5f781c2a00",
+    "path": "/home/jc230/Projects_WSL2/voice/audiobook-voice-pipeline",
+    "branch": null,
+    "lastActivityAt": 1797122179490
+   },
+   {
+    "id": "538d3e32-d53e-4050-bd51-d2363515acd1::/home/jc230/Projects_WSL2/voice/gemma12-voice-chat",
+    "name": "voice/gemma12-voice-chat",
+    "kind": "worktree",
+    "project": "voice/gemma12-voice-chat",
+    "projectId": "538d3e32-d53e-4050-bd51-d2363515acd1",
+    "path": "/home/jc230/Projects_WSL2/voice/gemma12-voice-chat",
+    "branch": null,
+    "lastActivityAt": 1797122179490
+   },
+   {
+    "id": "9a2f58b4-ef9d-415e-b40d-4c173fd731c8::/home/jc230/Projects_WSL2/agents/burr_agent_flow",
+    "name": "agents/burr_agent_flow",
+    "kind": "worktree",
+    "project": "agents/burr_agent_flow",
+    "projectId": "9a2f58b4-ef9d-415e-b40d-4c173fd731c8",
+    "path": "/home/jc230/Projects_WSL2/agents/burr_agent_flow",
+    "branch": null,
+    "lastActivityAt": 1797122179490
+   },
+   {
+    "id": "c61773eb-c9c3-4de9-a845-b4dfd7baf2ad::/home/jc230/Projects_WSL2/agents/burr_test",
+    "name": "agents/burr_test",
+    "kind": "worktree",
+    "project": "agents/burr_test",
+    "projectId": "c61773eb-c9c3-4de9-a845-b4dfd7baf2ad",
+    "path": "/home/jc230/Projects_WSL2/agents/burr_test",
+    "branch": null,
+    "lastActivityAt": 1797122179490
+   },
+   {
+    "id": "7fe58f26-0f9b-43f9-9009-1879795e3080::/home/jc230/Projects_WSL2/agents/llama_index_poc",
+    "name": "agents/llama_index_poc",
+    "kind": "worktree",
+    "project": "agents/llama_index_poc",
+    "projectId": "7fe58f26-0f9b-43f9-9009-1879795e3080",
+    "path": "/home/jc230/Projects_WSL2/agents/llama_index_poc",
+    "branch": null,
+    "lastActivityAt": 1797122179507
+   },
+   {
+    "id": "1029d828-ee92-40d6-aa5b-599bdbfe6213::/home/jc230/Projects_WSL2/agents/her",
+    "name": "master",
+    "kind": "worktree",
+    "project": "agents/her",
+    "projectId": "1029d828-ee92-40d6-aa5b-599bdbfe6213",
+    "path": "/home/jc230/Projects_WSL2/agents/her",
+    "branch": "master",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "b1b80cb9-2171-4f19-893e-99ed18d49a6d::/home/jc230/Projects_WSL2/agents/planet-atelier",
+    "name": "main",
+    "kind": "worktree",
+    "project": "agents/planet-atelier",
+    "projectId": "b1b80cb9-2171-4f19-893e-99ed18d49a6d",
+    "path": "/home/jc230/Projects_WSL2/agents/planet-atelier",
+    "branch": "main",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "0fa849e2-d0f5-43f3-b601-7fe66fba8076::/home/jc230/Projects_WSL2/video/kubrick",
+    "name": "main",
+    "kind": "worktree",
+    "project": "video/kubrick",
+    "projectId": "0fa849e2-d0f5-43f3-b601-7fe66fba8076",
+    "path": "/home/jc230/Projects_WSL2/video/kubrick",
+    "branch": "main",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "9ac11e68-59bc-41bf-9e3b-e93f437a41d1::/home/jc230/Projects_WSL2/video/cut-time-extractor",
+    "name": "web-app-movie-library",
+    "kind": "worktree",
+    "project": "video/cut-time-extractor",
+    "projectId": "9ac11e68-59bc-41bf-9e3b-e93f437a41d1",
+    "path": "/home/jc230/Projects_WSL2/video/cut-time-extractor",
+    "branch": "web-app-movie-library",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "3ecd6760-1953-41fa-9b00-fe0e4882951e::/home/jc230/Projects_WSL2/tools/picopedia",
+    "name": "master",
+    "kind": "worktree",
+    "project": "tools/picopedia",
+    "projectId": "3ecd6760-1953-41fa-9b00-fe0e4882951e",
+    "path": "/home/jc230/Projects_WSL2/tools/picopedia",
+    "branch": "master",
+    "lastActivityAt": 1797123612625
+   },
+   {
+    "id": "3ecd6760-1953-41fa-9b00-fe0e4882951e::/home/jc230/orca/workspaces/picopedia/nudibranch",
+    "name": "generation-interface",
+    "kind": "worktree",
+    "project": "tools/picopedia",
+    "projectId": "3ecd6760-1953-41fa-9b00-fe0e4882951e",
+    "path": "/home/jc230/orca/workspaces/picopedia/nudibranch",
+    "branch": "jc230/voice-mode-spoken-replies",
+    "lastActivityAt": 1797123059543
+   },
+   {
+    "id": "be0452a4-6eb4-4479-9d30-7fbb6f19fa11::/home/jc230/Projects_WSL2/tools/GLiNER2",
+    "name": "main",
+    "kind": "worktree",
+    "project": "tools/GLiNER2",
+    "projectId": "be0452a4-6eb4-4479-9d30-7fbb6f19fa11",
+    "path": "/home/jc230/Projects_WSL2/tools/GLiNER2",
+    "branch": "main",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "76866603-a22e-48cf-8630-922c95367483::/home/jc230/Projects_WSL2/tools/devcontainer-project-template",
+    "name": "tools/devcontainer-project-template",
+    "kind": "worktree",
+    "project": "tools/devcontainer-project-template",
+    "projectId": "76866603-a22e-48cf-8630-922c95367483",
+    "path": "/home/jc230/Projects_WSL2/tools/devcontainer-project-template",
+    "branch": null,
+    "lastActivityAt": 1797122189498
+   },
+   {
+    "id": "26262645-8b15-4800-bb2d-cd30ea7bb96b::/home/jc230/Projects_WSL2/tools/account_generator",
+    "name": "2_accounts_per_number",
+    "kind": "worktree",
+    "project": "tools/account_generator",
+    "projectId": "26262645-8b15-4800-bb2d-cd30ea7bb96b",
+    "path": "/home/jc230/Projects_WSL2/tools/account_generator",
+    "branch": "2_accounts_per_number",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "2a3180e6-0768-4612-8c89-7a9c9b27f1e4::/home/jc230/Projects_WSL2/tools/reddit-post-image-scraper",
+    "name": "master",
+    "kind": "worktree",
+    "project": "tools/reddit-post-image-scraper",
+    "projectId": "2a3180e6-0768-4612-8c89-7a9c9b27f1e4",
+    "path": "/home/jc230/Projects_WSL2/tools/reddit-post-image-scraper",
+    "branch": "master",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "5a9bb413-c151-4f59-9441-2ff04f80854d::/home/jc230/Projects_WSL2/misc/Lenia",
+    "name": "master",
+    "kind": "worktree",
+    "project": "misc/Lenia",
+    "projectId": "5a9bb413-c151-4f59-9441-2ff04f80854d",
+    "path": "/home/jc230/Projects_WSL2/misc/Lenia",
+    "branch": "master",
+    "lastActivityAt": 0
+   },
+   {
+    "id": "8536b52d-5b6d-4c7c-8f69-86ddf4b64b7a::/home/jc230/Projects_WSL2/misc/compressed_images",
+    "name": "misc/compressed_images",
+    "kind": "worktree",
+    "project": "misc/compressed_images",
+    "projectId": "8536b52d-5b6d-4c7c-8f69-86ddf4b64b7a",
+    "path": "/home/jc230/Projects_WSL2/misc/compressed_images",
+    "branch": null,
+    "lastActivityAt": 1797122189503
+   },
+   {
+    "id": "d68716e3-15d8-4ec2-bfc2-ffa71c79abc5::/home/jc230/tools/project-survey",
+    "name": "catalog/project-survey",
+    "kind": "worktree",
+    "project": "catalog/project-survey",
+    "projectId": "d68716e3-15d8-4ec2-bfc2-ffa71c79abc5",
+    "path": "/home/jc230/tools/project-survey",
+    "branch": null,
+    "lastActivityAt": 1797123378852
+   },
+   {
+    "id": "runtime:tensorfold|ws-tensorfold-main",
+    "name": "main",
+    "kind": "worktree",
+    "project": "tensorfold",
+    "projectId": "runtime:tensorfold|repo-tensorfold",
+    "path": "/srv/tensorfold/main",
+    "branch": "main",
+    "lastActivityAt": 1797120012625,
+    "server": "paired server"
+   },
+   {
+    "id": "runtime:local-server|repo-voice-chat::/srv/voice-chat",
+    "name": "master",
+    "kind": "worktree",
+    "project": "voice-chat",
+    "projectId": "runtime:local-server|repo-voice-chat",
+    "path": "/srv/voice-chat",
+    "branch": "master",
+    "lastActivityAt": 1797112812625,
+    "server": "paired server"
+   },
+   {
+    "id": "runtime:local-server|repo-voice-chat::/srv/workspaces/voice-chat/wreckfish",
+    "name": "Vc 1 voice chat",
+    "kind": "worktree",
+    "project": "voice-chat",
+    "projectId": "runtime:local-server|repo-voice-chat",
+    "path": "/srv/workspaces/voice-chat/wreckfish",
+    "branch": "feat/VC-1",
+    "lastActivityAt": 1797118212625,
+    "server": "paired server"
+   },
+   {
+    "id": "runtime:local-server|folder:governor-desk",
+    "name": "Governor desk",
+    "kind": "folder",
+    "project": null,
+    "projectId": null,
+    "path": "/home/john230/.orca/bots/governor-desk",
+    "branch": null,
+    "lastActivityAt": 1797123012625,
+    "server": "paired server"
+   }
+  ],
+  "focused": {
+   "workspaceId": "3ecd6760-1953-41fa-9b00-fe0e4882951e::/home/jc230/orca/workspaces/picopedia/nudibranch",
+   "branch": "jc230/voice-mode-spoken-replies",
+   "displayName": "jc230/voice-mode-spoken-replies",
+   "terminals": []
+  },
+  "chats": [
+   {
+    "workspaceId": "53155124-5fcf-4534-9e5e-6b4ac42685cb::/home/john230",
+    "sessionId": "040e3541-ad13-4dcf-91a1-c5a2c230a753",
+    "label": "Orca governor branch"
+   },
+   {
+    "workspaceId": "3ecd6760-1953-41fa-9b00-fe0e4882951e::/home/jc230/orca/workspaces/picopedia/nudibranch",
+    "sessionId": "518d3be9-ada3-448d-97d3-6bedba48e973",
+    "label": "[Voice mode: I am talking through a headset and…"
+   },
+   {
+    "workspaceId": "3ecd6760-1953-41fa-9b00-fe0e4882951e::/home/jc230/orca/workspaces/picopedia/nudibranch",
+    "sessionId": "518d3be9-ada3-448d-97d3-6bedba48e973",
+    "label": "Voice mode chat"
+   },
+   {
+    "workspaceId": "fb33f0d9-9317-4474-9966-194f5063de15::/home/jc230/Projects_WSL2/SNOMED/snomed-ct-entity-linking",
+    "sessionId": "home-bot-1",
+    "label": "Home"
+   },
+   {
+    "workspaceId": "d9ad712e-c8e5-4177-9908-f4bd719ce6e9::/home/jc230/Projects_WSL2/SNOMED/snowstorm-mcp",
+    "sessionId": "home-bot-2",
+    "label": "Home"
+   }
+  ],
+  "modern": true,
+  "tabs": [
+   {
+    "tabId": "tab-terminal-1",
+    "kind": "terminal",
+    "label": "Terminal 1",
+    "workspaceId": "3ecd6760-1953-41fa-9b00-fe0e4882951e::/home/jc230/orca/workspaces/picopedia/nudibranch",
+    "active": false,
+    "agentSessionId": null
+   },
+   {
+    "tabId": "tab-terminal-2",
+    "kind": "terminal",
+    "label": "Terminal 2",
+    "workspaceId": "3ecd6760-1953-41fa-9b00-fe0e4882951e::/home/jc230/orca/workspaces/picopedia/nudibranch",
+    "active": false,
+    "agentSessionId": null
+   },
+   {
+    "tabId": "tab-chat",
+    "kind": "chat",
+    "label": "Voice mode chat",
+    "workspaceId": "3ecd6760-1953-41fa-9b00-fe0e4882951e::/home/jc230/orca/workspaces/picopedia/nudibranch",
+    "active": true,
+    "agentSessionId": "518d3be9-ada3-448d-97d3-6bedba48e973"
+   },
+   {
+    "tabId": "tab-readme",
+    "kind": "editor",
+    "label": "README.md",
+    "workspaceId": "3ecd6760-1953-41fa-9b00-fe0e4882951e::/home/jc230/orca/workspaces/picopedia/nudibranch",
+    "active": false,
+    "agentSessionId": null
+   }
+  ],
+  "pages": [
+   {
+    "id": "agents",
+    "title": "Agents",
+    "group": "AI Capabilities"
+   },
+   {
+    "id": "mcp-servers",
+    "title": "MCP servers",
+    "group": "AI Capabilities"
+   },
+   {
+    "id": "accounts",
+    "title": "AI Provider Accounts",
+    "group": "AI Capabilities"
+   },
+   {
+    "id": "orchestration",
+    "title": "Orchestration",
+    "group": "AI Capabilities"
+   },
+   {
+    "id": "computer-use",
+    "title": "Computer Use",
+    "group": "AI Capabilities"
+   },
+   {
+    "id": "voice",
+    "title": "Voice",
+    "group": "AI Capabilities"
+   },
+   {
+    "id": "orca-account",
+    "title": "Orca Account",
+    "group": "Set Up"
+   },
+   {
+    "id": "setup-guide",
+    "title": "Onboarding checklist",
+    "group": "Set Up"
+   },
+   {
+    "id": "general",
+    "title": "General",
+    "group": "Preferences"
+   },
+   {
+    "id": "workspace-cleanup",
+    "title": "Workspace Cleanup",
+    "group": "Set Up"
+   },
+   {
+    "id": "integrations",
+    "title": "Integrations",
+    "group": "Set Up"
+   },
+   {
+    "id": "mobile",
+    "title": "Mobile",
+    "group": "Set Up"
+   },
+   {
+    "id": "bots",
+    "title": "Bots",
+    "group": "Set Up"
+   },
+   {
+    "id": "automations",
+    "title": "Automations",
+    "group": "Workflows"
+   },
+   {
+    "id": "artifacts",
+    "title": "Artifacts",
+    "group": "Workflows"
+   },
+   {
+    "id": "share-skills",
+    "title": "Share Skills",
+    "group": "Workflows"
+   },
+   {
+    "id": "shared-links",
+    "title": "Shared links",
+    "group": "Workflows"
+   },
+   {
+    "id": "session-history",
+    "title": "Agent Session Search",
+    "group": "Workflows"
+   },
+   {
+    "id": "git",
+    "title": "Git & Source Control",
+    "group": "Workflows"
+   },
+   {
+    "id": "tasks",
+    "title": "Task Sources",
+    "group": "Workflows"
+   },
+   {
+    "id": "terminal",
+    "title": "Terminal",
+    "group": "Workflows"
+   },
+   {
+    "id": "quick-commands",
+    "title": "Quick Commands",
+    "group": "Workflows"
+   },
+   {
+    "id": "browser",
+    "title": "Browser",
+    "group": "Workflows"
+   },
+   {
+    "id": "mobile-emulator",
+    "title": "Mobile Emulator",
+    "group": "Workflows"
+   },
+   {
+    "id": "appearance",
+    "title": "Appearance",
+    "group": "Preferences"
+   },
+   {
+    "id": "chat",
+    "title": "Chat UI",
+    "group": "Preferences"
+   },
+   {
+    "id": "input",
+    "title": "Input & Editing",
+    "group": "Preferences"
+   },
+   {
+    "id": "notifications",
+    "title": "Notifications",
+    "group": "Preferences"
+   },
+   {
+    "id": "shortcuts",
+    "title": "Shortcuts",
+    "group": "Preferences"
+   },
+   {
+    "id": "stats",
+    "title": "Stats & Usage",
+    "group": "Preferences"
+   },
+   {
+    "id": "ssh",
+    "title": "SSH Hosts",
+    "group": "Remote Hosts"
+   },
+   {
+    "id": "servers",
+    "title": "Remote Orca Servers",
+    "group": "Remote Hosts"
+   },
+   {
+    "id": "privacy",
+    "title": "Privacy & Telemetry",
+    "group": "Privacy & Security"
+   },
+   {
+    "id": "advanced",
+    "title": "Advanced",
+    "group": "Advanced"
+   },
+   {
+    "id": "dev",
+    "title": "Dev Tools",
+    "group": "Advanced"
+   },
+   {
+    "id": "experimental",
+    "title": "Experimental",
+    "group": "Experimental"
+   },
+   {
+    "id": "plugins",
+    "title": "Plugins",
+    "group": "Experimental"
+   },
+   {
+    "id": "plugin:local.hello-worker-panel",
+    "title": "Hello Worker Panel",
+    "group": "Experimental"
+   },
+   {
+    "id": "plugin:local.voice-nav",
+    "title": "Voice nav",
+    "group": "Experimental"
+   },
+   {
+    "id": "project-settings",
+    "title": "Project Settings",
+    "group": null
+   }
+  ],
+  "commands": [
+   {
+    "id": "worktree.history.back",
+    "title": "Worktree History Back",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "worktree.history.forward",
+    "title": "Worktree History Forward",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.left.toggle",
+    "title": "Toggle Sidebar",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.sleepingWorkspaces.toggle",
+    "title": "Toggle Sleeping Workspaces",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "floatingWorkspace.maximize",
+    "title": "Maximize Floating Workspace Panel",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "tab.rename",
+    "title": "Rename active tab",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "workspace.rename",
+    "title": "Rename worktree",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "workspace.openBoard",
+    "title": "Toggle Workspace Board",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "view.tasks",
+    "title": "Open Tasks",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.right.toggle",
+    "title": "Toggle Right Sidebar",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.explorer.toggle",
+    "title": "Show Explorer",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.search.toggle",
+    "title": "Show Search",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.sourceControl.toggle",
+    "title": "Show Source Control",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.checks.toggle",
+    "title": "Show Checks",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.ports.toggle",
+    "title": "Show Ports",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "tab.nextAllTypes",
+    "title": "Next tab (all types)",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "tab.previousAllTypes",
+    "title": "Previous tab (all types)",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "tab.nextSameType",
+    "title": "Next tab (same type)",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "tab.previousSameType",
+    "title": "Previous tab (same type)",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "tab.previousRecent",
+    "title": "Previous recent tab",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "tab.nextTerminal",
+    "title": "Next terminal tab",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "tab.previousTerminal",
+    "title": "Previous terminal tab",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "tab.close",
+    "title": "Close active tab",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "tab.reopenClosed",
+    "title": "Reopen closed tab",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "tab.moveLeft",
+    "title": "Move active tab left",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "tab.moveRight",
+    "title": "Move active tab right",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "app.settings",
+    "title": "Open Settings",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "view.plugins",
+    "title": "Open Plugins",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "dashboard.toggle",
+    "title": "Toggle Agent Dashboard",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "worktree.palette",
+    "title": "Search everything",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "worktree.quickOpen",
+    "title": "Go to File",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "floatingTerminal.toggle",
+    "title": "Toggle Floating Terminal",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "floatingWorkspace.minimize",
+    "title": "Minimize Floating Workspace Panel",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.childWorkspaces.toggle",
+    "title": "Toggle Child Workspaces",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "editor.toggleChangesView",
+    "title": "Toggle Changes View",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "pane.toggleMaximize",
+    "title": "Maximize / restore active pane",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "plugin:local.probe/probe.echo",
+    "title": "Probe: echo",
+    "source": "plugin",
+    "pluginKey": "local.probe",
+    "callable": true
+   },
+   {
+    "id": "plugin:local.probe-b/b.echo",
+    "title": "B: echo",
+    "source": "plugin",
+    "pluginKey": "local.probe-b",
+    "callable": true
+   },
+   {
+    "id": "plugin:local.voice-nav/voice-nav.go",
+    "title": "Voice nav: go to… (takes { utterance })",
+    "source": "plugin",
+    "pluginKey": "local.voice-nav",
+    "callable": true
+   },
+   {
+    "id": "plugin:local.voice-nav/voice-nav.rebuild",
+    "title": "Voice nav: rebuild navigation map",
+    "source": "plugin",
+    "pluginKey": "local.voice-nav",
+    "callable": false
+   },
+   {
+    "id": "view.workspaces",
+    "title": "Open Workspaces",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "view.activity",
+    "title": "Open Activity",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "view.automations",
+    "title": "Open Automations",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "view.artifacts",
+    "title": "Open Artifacts",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "view.skills",
+    "title": "Open Skills",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "view.mobile",
+    "title": "Open Mobile",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "view.space",
+    "title": "Open Space",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "plugin:local.voice-chat/voice-chat.pinOn",
+    "title": "Voice panel: pin to new chat (Pin to <chat>: keep voice on this chat, e.g. pin to new chat in <workspace>; stop following focus)",
+    "source": "plugin",
+    "pluginKey": "local.voice-chat",
+    "callable": true
+   },
+   {
+    "id": "plugin:local.voice-chat/voice-chat.pinOff",
+    "title": "Voice panel: follow focus (unpin; voice talks to the focused workspace's chat)",
+    "source": "plugin",
+    "pluginKey": "local.voice-chat",
+    "callable": true
+   },
+   {
+    "id": "plugin:local.voice-chat/voice-chat.voiceOn",
+    "title": "Voice panel: turn voice on (start talking by voice)",
+    "source": "plugin",
+    "pluginKey": "local.voice-chat",
+    "callable": true
+   },
+   {
+    "id": "plugin:local.voice-chat/voice-chat.voiceOff",
+    "title": "Voice panel: turn voice off (stop listening)",
+    "source": "plugin",
+    "pluginKey": "local.voice-chat",
+    "callable": true
+   },
+   {
+    "id": "plugin:local.voice-chat/voice-chat.pushToTalk",
+    "title": "Voice panel: push to talk (press a key to talk)",
+    "source": "plugin",
+    "pluginKey": "local.voice-chat",
+    "callable": true
+   },
+   {
+    "id": "plugin:local.voice-chat/voice-chat.openMic",
+    "title": "Voice panel: open mic (automatic turn taking, no key)",
+    "source": "plugin",
+    "pluginKey": "local.voice-chat",
+    "callable": true
+   },
+   {
+    "id": "plugin:local.voice-chat/voice-chat.patienceSnappy",
+    "title": "Voice panel: patience snappy (answer fast, may cut me off)",
+    "source": "plugin",
+    "pluginKey": "local.voice-chat",
+    "callable": true
+   },
+   {
+    "id": "plugin:local.voice-chat/voice-chat.patienceNormal",
+    "title": "Voice panel: patience normal",
+    "source": "plugin",
+    "pluginKey": "local.voice-chat",
+    "callable": true
+   },
+   {
+    "id": "plugin:local.voice-chat/voice-chat.patiencePatient",
+    "title": "Voice panel: patience patient (wait through pauses)",
+    "source": "plugin",
+    "pluginKey": "local.voice-chat",
+    "callable": true
+   },
+   {
+    "id": "plugin:local.voice-chat/voice-chat.muteSpeech",
+    "title": "Voice panel: mute speech (stop reading replies aloud)",
+    "source": "plugin",
+    "pluginKey": "local.voice-chat",
+    "callable": true
+   },
+   {
+    "id": "plugin:local.voice-chat/voice-chat.unmuteSpeech",
+    "title": "Voice panel: unmute speech (read replies aloud again)",
+    "source": "plugin",
+    "pluginKey": "local.voice-chat",
+    "callable": true
+   },
+   {
+    "id": "plugin:local.voice-chat/voice-chat.openPanel",
+    "title": "Voice panel: show the Voice panel (the voice controls in the right sidebar)",
+    "source": "plugin",
+    "pluginKey": "local.voice-chat",
+    "callable": true
+   },
+   {
+    "id": "sidebar.panel.vault",
+    "title": "sidebar.panel.vault",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.panel.workspaces",
+    "title": "sidebar.panel.workspaces",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.panel.prChecks",
+    "title": "sidebar.panel.prChecks",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.panel.botActivity",
+    "title": "sidebar.panel.botActivity",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.panel.botAutomations",
+    "title": "sidebar.panel.botAutomations",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.panel.botConnectors",
+    "title": "sidebar.panel.botConnectors",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.panel.botChats",
+    "title": "sidebar.panel.botChats",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.panel.botPeople",
+    "title": "sidebar.panel.botPeople",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "view.automationsRuns",
+    "title": "view.automationsRuns",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "workspaceCleanup.review",
+    "title": "workspaceCleanup.review",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.projects.collapseAll",
+    "title": "sidebar.projects.collapseAll",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.projects.expandAll",
+    "title": "sidebar.projects.expandAll",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "zoom.in",
+    "title": "zoom.in",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "zoom.out",
+    "title": "zoom.out",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "zoom.reset",
+    "title": "zoom.reset",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "app.forceReload",
+    "title": "app.forceReload",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "app.checkForUpdates",
+    "title": "app.checkForUpdates",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.serverGroups.collapseAll",
+    "title": "sidebar.serverGroups.collapseAll",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.serverGroups.expandAll",
+    "title": "sidebar.serverGroups.expandAll",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.chats.expand",
+    "title": "sidebar.chats.expand",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.chats.collapse",
+    "title": "sidebar.chats.collapse",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.groupBy.none",
+    "title": "sidebar.groupBy.none",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.groupBy.workspace-status",
+    "title": "sidebar.groupBy.workspace-status",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.groupBy.pr-status",
+    "title": "sidebar.groupBy.pr-status",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.groupBy.repo",
+    "title": "sidebar.groupBy.repo",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.sortBy.name",
+    "title": "sidebar.sortBy.name",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.sortBy.smart",
+    "title": "sidebar.sortBy.smart",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.sortBy.recent",
+    "title": "sidebar.sortBy.recent",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.sortBy.repo",
+    "title": "sidebar.sortBy.repo",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   },
+   {
+    "id": "sidebar.sortBy.manual",
+    "title": "sidebar.sortBy.manual",
+    "source": "orca",
+    "pluginKey": null,
+    "callable": false
+   }
+  ]
+ },
+ "catalog": {
+  "hostApi": "1.10",
+  "hash": "b438be5eaa73984e",
+  "source": "/tmp/.mount_orca-lghgfmO/resources/plugins/types/orca-host.d.ts",
+  "actions": [
+   {
+    "action": "worktree.history.back",
+    "label": "Back worktree history",
+    "hint": "go back, previous workspace, last place"
+   },
+   {
+    "action": "worktree.history.forward",
+    "label": "Forward worktree history",
+    "hint": "go forward, next workspace"
+   },
+   {
+    "action": "sidebar.left.toggle",
+    "label": "Toggle left sidebar",
+    "hint": "left sidebar, workspace list, hide or show sidebar"
+   },
+   {
+    "action": "sidebar.sleepingWorkspaces.toggle",
+    "label": "Toggle sleeping workspaces sidebar",
+    "hint": "sleeping workspaces, asleep, hibernated"
+   },
+   {
+    "action": "floatingWorkspace.maximize",
+    "label": "Maximize floating workspace",
+    "hint": "maximize, full screen, floating window"
+   },
+   {
+    "action": "tab.rename",
+    "label": "Rename tab",
+    "hint": "rename this tab, change tab name"
+   },
+   {
+    "action": "workspace.rename",
+    "label": "Rename workspace",
+    "hint": "rename this workspace"
+   },
+   {
+    "action": "workspace.openBoard",
+    "label": "Workspace open board",
+    "hint": "board, kanban, workspace board, overview of workspaces"
+   },
+   {
+    "action": "view.tasks",
+    "label": "View tasks",
+    "hint": "tasks, task list, to do, todos, orchestration tasks"
+   },
+   {
+    "action": "sidebar.right.toggle",
+    "label": "Toggle right sidebar",
+    "hint": "right sidebar, right panel"
+   },
+   {
+    "action": "sidebar.explorer.toggle",
+    "label": "Toggle explorer sidebar",
+    "hint": "file explorer, files, file tree"
+   },
+   {
+    "action": "sidebar.search.toggle",
+    "label": "Toggle search sidebar",
+    "hint": "search, find in files, grep"
+   },
+   {
+    "action": "sidebar.sourceControl.toggle",
+    "label": "Toggle source control sidebar",
+    "hint": "source control, git, changes, diff, commit"
+   },
+   {
+    "action": "sidebar.checks.toggle",
+    "label": "Toggle checks sidebar",
+    "hint": "checks, CI, pull request checks, build status"
+   },
+   {
+    "action": "sidebar.ports.toggle",
+    "label": "Toggle ports sidebar",
+    "hint": "ports, servers, localhost, running services"
+   }
+  ],
+  "methods": [
+   "workspace.readContext",
+   "terminal.sendText",
+   "notifications.show",
+   "storage.get",
+   "storage.set",
+   "storage.delete",
+   "storage.keys",
+   "secrets.get",
+   "secrets.set",
+   "secrets.delete",
+   "secrets.protection",
+   "settings.get",
+   "settings.set",
+   "shell.openExternal",
+   "files.saveAs",
+   "plugin.request",
+   "agents.list",
+   "events.subscribe",
+   "statusBar.update",
+   "appearance.read",
+   "appearance.apply",
+   "workspace.list",
+   "project.list",
+   "workspace.open",
+   "workspace.rename",
+   "terminal.create",
+   "terminal.read",
+   "agent.launch",
+   "editor.open",
+   "commands.run",
+   "project.setHidden",
+   "terminal.list",
+   "terminal.focus",
+   "terminal.close",
+   "workspace.create",
+   "agent.resume",
+   "automation.list",
+   "automation.create",
+   "automation.update",
+   "automation.delete",
+   "agent.listSessions",
+   "editor.readTypography",
+   "workspace.created",
+   "workspace.removed",
+   "agent.status.changed",
+   "workspace.changed",
+   "editor.typography.changed",
+   "terminal.send",
+   "workspace.create.before",
+   "workspace.create.after",
+   "agent.launch.before",
+   "agent.prompt.before",
+   "agent.tool.before",
+   "agent.tool.after",
+   "editor.save.before"
+  ]
+ },
+ "history": {
+  "places": [
+   {
+    "keys": [
+     "tab:tab-terminal-1",
+     "ws:3ecd6760-1953-41fa-9b00-fe0e4882951e::/home/jc230/orca/workspaces/picopedia/nudibranch"
+    ],
+    "ws": "3ecd6760-1953-41fa-9b00-fe0e4882951e::/home/jc230/orca/workspaces/picopedia/nudibranch",
+    "label": "jc230/voice-mode-spoken-replies · Terminal 1",
+    "action": {
+     "type": "tabs.activate",
+     "tabId": "tab-terminal-1",
+     "workspaceId": "3ecd6760-1953-41fa-9b00-fe0e4882951e::/home/jc230/orca/workspaces/picopedia/nudibranch"
+    }
+   },
+   {
+    "keys": [
+     "chat:518d3be9-ada3-448d-97d3-6bedba48e973",
+     "ws:3ecd6760-1953-41fa-9b00-fe0e4882951e::/home/jc230/orca/workspaces/picopedia/nudibranch"
+    ],
+    "ws": "3ecd6760-1953-41fa-9b00-fe0e4882951e::/home/jc230/orca/workspaces/picopedia/nudibranch",
+    "label": "jc230/voice-mode-spoken-replies · chat",
+    "action": {
+     "type": "chat.open",
+     "workspaceId": "3ecd6760-1953-41fa-9b00-fe0e4882951e::/home/jc230/orca/workspaces/picopedia/nudibranch",
+     "sessionId": "518d3be9-ada3-448d-97d3-6bedba48e973"
+    }
+   },
+   {
+    "keys": [
+     "settings:voice"
+    ],
+    "ws": null,
+    "label": "Voice settings",
+    "action": {
+     "type": "settings.open",
+     "page": "voice"
+    }
+   }
+  ]
+ },
+ "cases": [
+  {
+   "said": "um can you open the uh the file explorer",
+   "expect": {
+    "cmd": "sidebar.explorer.toggle"
+   }
+  },
+  {
+   "said": "show me the, uh, the git changes",
+   "expect": {
+    "cmd": "sidebar.sourceControl.toggle"
+   }
+  },
+  {
+   "said": "go back to where I was before",
+   "expect": {
+    "back": true
+   }
+  },
+  {
+   "said": "uh open the task list please",
+   "expect": {
+    "cmd": "view.tasks"
+   }
+  },
+  {
+   "said": "I wanna see the ports like what's running on local host",
+   "expect": {
+    "cmd": "sidebar.ports.toggle"
+   }
+  },
+  {
+   "said": "search uh search in the files for",
+   "expect": {
+    "cmd": "sidebar.search.toggle"
+   }
+  },
+  {
+   "said": "can you bring up the board the uh the kanban thing",
+   "expect": {
+    "cmd": "workspace.openBoard"
+   }
+  },
+  {
+   "said": "hide the side bar, the left one",
+   "expect": {
+    "cmd": "sidebar.left.toggle"
+   }
+  },
+  {
+   "said": "check the see eye the checks for this PR",
+   "expect": {
+    "cmd": "sidebar.checks.toggle"
+   }
+  },
+  {
+   "said": "go to the, no wait, open the tasks",
+   "expect": {
+    "cmd": "view.tasks"
+   }
+  },
+  {
+   "said": "go to snow storm light",
+   "expect": {
+    "ws": {
+     "project": "snomed/snowstorm-lite"
+    }
+   }
+  },
+  {
+   "said": "take me to the uh pico pedia master branch",
+   "expect": {
+    "ws": {
+     "project": "tools/picopedia",
+     "name": "master"
+    }
+   }
+  },
+  {
+   "said": "um open the audio book voice pipeline",
+   "expect": {
+    "ws": {
+     "project": "voice/audiobook-voice-pipeline"
+    }
+   }
+  },
+  {
+   "said": "switch to gemma twelve voice chat",
+   "expect": {
+    "ws": {
+     "project": "voice/gemma12-voice-chat"
+    }
+   }
+  },
+  {
+   "said": "uh open the lenny a project",
+   "expect": {
+    "ws": {
+     "project": "misc/Lenia"
+    }
+   }
+  },
+  {
+   "said": "go to the writing graph assistant the agentic graph view one",
+   "expect": {
+    "ws": {
+     "name": "feat/agentic-graph-view"
+    }
+   }
+  },
+  {
+   "said": "the um addressee identification branch",
+   "expect": {
+    "ws": {
+     "name": "feature/addressee-identification"
+    }
+   }
+  },
+  {
+   "said": "open the onyx runtime project",
+   "expect": {
+    "ws": {
+     "project": "inference/onnx_runtime"
+    }
+   }
+  },
+  {
+   "said": "go to plato's key",
+   "expect": {
+    "ws": {
+     "project": "interpretability/platos-key"
+    }
+   }
+  },
+  {
+   "said": "take me to the, um, refusal bypass, bypasser thing",
+   "expect": {
+    "ws": {
+     "project": "research/refusal-bypasser"
+    }
+   }
+  },
+  {
+   "said": "um open kubrick the video one",
+   "expect": {
+    "ws": {
+     "project": "video/kubrick"
+    }
+   }
+  },
+  {
+   "said": "go to the snow storm m c p server workspace",
+   "expect": {
+    "ws": {
+     "project": "snomed/snowstorm-mcp"
+    }
+   }
+  },
+  {
+   "said": "open L M eval harness",
+   "expect": {
+    "ws": {
+     "project": "research/lm-evaluation-harness"
+    }
+   }
+  },
+  {
+   "said": "the hybrid search one for snow med",
+   "expect": {
+    "ws": {
+     "project": "snomed/snomed-hybrid-search"
+    }
+   }
+  },
+  {
+   "said": "go to quen three point eight flash next testing",
+   "expect": {
+    "ws": {
+     "project": "inference/qwen3-8-flash-next-testing"
+    }
+   }
+  },
+  {
+   "said": "uh the catalog uh project survey",
+   "expect": {
+    "ws": {
+     "project": "catalog/project-survey"
+    }
+   }
+  },
+  {
+   "said": "rag lens, the new version",
+   "expect": {
+    "ws": {
+     "project": "interpretability/raglens-new-version"
+    }
+   }
+  },
+  {
+   "said": "medical embeddings please",
+   "expect": {
+    "ws": {
+     "project": "medical-embeddings"
+    }
+   }
+  },
+  {
+   "said": "open the governor branch chat",
+   "expect": {
+    "chat": "Orca governor branch"
+   }
+  },
+  {
+   "said": "what's the weather like tomorrow",
+   "expect": {
+    "none": true
+   }
+  },
+  {
+   "said": "um tell the agent to run the tests again",
+   "expect": {
+    "none": true
+   }
+  },
+  {
+   "said": "so yeah I think that's, that's fine, thanks",
+   "expect": {
+    "none": true
+   }
+  },
+  {
+   "said": "uh open the haiku site workspace",
+   "expect": {
+    "none": true
+   }
+  },
+  {
+   "said": "go to the generation, um, the generation interface",
+   "expect": {
+    "ws": {
+     "name": "generation-interface"
+    }
+   }
+  },
+  {
+   "said": "switch to the voice nav plugin spike",
+   "expect": {
+    "none": true
+   }
+  },
+  {
+   "said": "take me to the TensorFold workspace",
+   "expect": {
+    "ws": {
+     "project": "tensorfold"
+    }
+   }
+  },
+  {
+   "said": "open the snowstorm project",
+   "expect": {
+    "ws": {
+     "project": "snomed/snowstorm"
+    }
+   }
+  },
+  {
+   "said": "go to the governor chat",
+   "expect": {
+    "chat": "Orca governor branch"
+   }
+  },
+  {
+   "said": "next tab",
+   "expect": {
+    "cmd": "tab.nextAllTypes"
+   }
+  },
+  {
+   "said": "open the voice settings",
+   "expect": {
+    "settings": "voice"
+   }
+  },
+  {
+   "said": "close the ports panel",
+   "expect": {
+    "cmd": "sidebar.ports.toggle"
+   }
+  },
+  {
+   "said": "approve that",
+   "expect": {
+    "answer": "allow"
+   },
+   "pending": {
+    "orcaSessionId": "518d3be9-ada3-448d-97d3-6bedba48e973",
+    "chat": "Voice mode chat",
+    "prompt": {
+     "promptId": "p-1",
+     "kind": "approval",
+     "title": "Run npm test in the workspace?",
+     "allowsText": false,
+     "options": [
+      {
+       "id": "allow",
+       "label": "Allow"
+      },
+      {
+       "id": "allow-always",
+       "label": "Always allow"
+      },
+      {
+       "id": "deny",
+       "label": "Deny"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "said": "deny that one",
+   "expect": {
+    "answer": "deny"
+   },
+   "pending": {
+    "orcaSessionId": "518d3be9-ada3-448d-97d3-6bedba48e973",
+    "chat": "Voice mode chat",
+    "prompt": {
+     "promptId": "p-1",
+     "kind": "approval",
+     "title": "Run npm test in the workspace?",
+     "allowsText": false,
+     "options": [
+      {
+       "id": "allow",
+       "label": "Allow"
+      },
+      {
+       "id": "allow-always",
+       "label": "Always allow"
+      },
+      {
+       "id": "deny",
+       "label": "Deny"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "said": "switch to the voice mode chat tab here",
+   "expect": {
+    "tab": "Voice mode chat"
+   }
+  },
+  {
+   "said": "go to terminal two",
+   "expect": {
+    "tab": "Terminal 2"
+   }
+  },
+  {
+   "said": "open the plugins settings",
+   "expect": {
+    "settings": "plugins"
+   }
+  },
+  {
+   "said": "run the probe echo command",
+   "expect": {
+    "cmd": "plugin:local.probe/probe.echo"
+   }
+  },
+  {
+   "said": "show me the tasks view",
+   "expect": {
+    "cmd": "view.tasks"
+   }
+  },
+  {
+   "said": "open the picopedia project",
+   "expect": {
+    "proj": "tools/picopedia"
+   }
+  },
+  {
+   "said": "go to the tensorfold project",
+   "expect": {
+    "ws": {
+     "project": "tensorfold"
+    }
+   }
+  },
+  {
+   "said": "go back",
+   "expect": {
+    "back": true
+   },
+   "history": {
+    "pos": 0
+   }
+  },
+  {
+   "said": "go back again",
+   "expect": {
+    "back": true
+   },
+   "history": {
+    "pos": 1
+   }
+  },
+  {
+   "said": "back to the voice chat one",
+   "expect": {
+    "back": true
+   },
+   "history": {
+    "pos": 0
+   }
+  },
+  {
+   "said": "take me back",
+   "expect": {
+    "back": true
+   },
+   "history": {
+    "pos": 0
+   }
+  },
+  {
+   "said": "Open the voice chat workspace.",
+   "expect": {
+    "place": "voice-chat"
+   }
+  },
+  {
+   "said": "Open the Voice Chat project.",
+   "expect": {
+    "proj": "voice-chat"
+   }
+  },
+  {
+   "said": "Open Settings.",
+   "expect": {
+    "cmd": "app.settings"
+   }
+  },
+  {
+   "said": "Open App Settings.",
+   "expect": {
+    "cmd": "app.settings"
+   }
+  },
+  {
+   "said": "Open appearance.",
+   "expect": {
+    "settings": "appearance"
+   }
+  },
+  {
+   "said": "Open chat UI.",
+   "expect": {
+    "settings": "chat"
+   }
+  },
+  {
+   "said": "Open chat user interface.",
+   "expect": {
+    "settings": "chat"
+   }
+  },
+  {
+   "said": "Open Project View.",
+   "expect": {
+    "cmd": "view.workspaces"
+   }
+  },
+  {
+   "said": "open workspaces.",
+   "expect": {
+    "cmd": "view.workspaces"
+   }
+  },
+  {
+   "said": "Open Workspaces menu.",
+   "expect": {
+    "cmd": "view.workspaces"
+   }
+  },
+  {
+   "said": "Open activity.",
+   "expect": {
+    "cmd": "view.activity"
+   }
+  },
+  {
+   "said": "Go back.",
+   "expect": {
+    "back": true
+   },
+   "history": {
+    "pos": 0
+   }
+  },
+  {
+   "said": "Pinned to new chat in Governor Desk.",
+   "expect": {
+    "cmd": "plugin:local.voice-chat/voice-chat.pinOn"
+   }
+  },
+  {
+   "said": "open tools/picopedia",
+   "expect": {
+    "proj": "tools/picopedia"
+   }
+  },
+  {
+   "said": "open a new session in tools/picopedia",
+   "expect": {
+    "newChat": "tools/picopedia"
+   }
+  },
+  {
+   "said": "open the general section",
+   "screen": {
+    "view": "settings",
+    "settingsPage": "appearance"
+   },
+   "expect": {
+    "settings": "general"
+   }
+  },
+  {
+   "said": "open the appearance section",
+   "screen": {
+    "view": "settings",
+    "settingsPage": "general"
+   },
+   "expect": {
+    "settings": "appearance"
+   }
+  },
+  {
+   "said": "show the readme tab",
+   "screen": {
+    "view": "terminal"
+   },
+   "expect": {
+    "tab": "README.md"
+   }
+  },
+  {
+   "said": "open the photo squeezer project",
+   "expect": {
+    "place": "misc/compressed_images"
+   }
+  },
+  {
+   "said": "open the narrated books pipeline",
+   "expect": {
+    "place": "voice/audiobook-voice-pipeline"
+   }
+  },
+  {
+   "said": "go to the project poll",
+   "expect": {
+    "place": "catalog/project-survey"
+   }
+  },
+  {
+   "said": "Go back twice.",
+   "expect": {
+    "back": true,
+    "steps": 2
+   }
+  },
+  {
+   "said": "back two steps",
+   "expect": {
+    "back": true,
+    "steps": 2
+   }
+  },
+  {
+   "said": "Two steps back.",
+   "expect": {
+    "back": true,
+    "steps": 2
+   }
+  },
+  {
+   "said": "go back 3 times",
+   "expect": {
+    "back": true,
+    "steps": 3
+   }
+  },
+  {
+   "said": "Go forward.",
+   "expect": {
+    "forward": true
+   }
+  },
+  {
+   "said": "go forward twice",
+   "expect": {
+    "forward": true,
+    "steps": 2
+   }
+  },
+  {
+   "said": "forward two steps",
+   "expect": {
+    "forward": true,
+    "steps": 2
+   }
+  },
+  {
+   "said": "start a chat in opus-rule-generation",
+   "expect": {
+    "newWs": "opus-rule-generation"
+   }
+  },
+  {
+   "said": "New chat in snowstorm-mcp.",
+   "expect": {
+    "newWs": "snowstorm-mcp"
+   }
+  },
+  {
+   "said": "start a chat in tools/picopedia",
+   "expect": {
+    "newChat": "tools/picopedia"
+   }
+  },
+  {
+   "said": "Home chat.",
+   "expect": {
+    "choose": true
+   }
+  },
+  {
+   "said": "home chat",
+   "expect": {
+    "choose": true
+   }
+  },
+  {
+   "said": "toggle sidebar",
+   "expect": {
+    "cmd": "sidebar.left.toggle"
+   }
+  },
+  {
+   "said": "Toggle the sidebar.",
+   "expect": {
+    "cmd": "sidebar.left.toggle"
+   }
+  },
+  {
+   "said": "open connectors in the right sidebar",
+   "expect": {
+    "cmd": "sidebar.panel.botConnectors"
+   }
+  },
+  {
+   "said": "Open connectors in right sidebar.",
+   "expect": {
+    "cmd": "sidebar.panel.botConnectors"
+   }
+  },
+  {
+   "said": "open the agents panel",
+   "expect": {
+    "cmd": "sidebar.panel.vault"
+   }
+  },
+  {
+   "said": "open attached worktrees in right sidebar",
+   "expect": {
+    "cmd": "sidebar.panel.workspaces"
+   }
+  },
+  {
+   "said": "open PR checks in the right sidebar",
+   "expect": {
+    "cmd": "sidebar.panel.prChecks"
+   }
+  },
+  {
+   "said": "open bot activity in right sidebar",
+   "expect": {
+    "cmd": "sidebar.panel.botActivity"
+   }
+  },
+  {
+   "said": "open bot automations in right sidebar",
+   "expect": {
+    "cmd": "sidebar.panel.botAutomations"
+   }
+  },
+  {
+   "said": "open chats in right sidebar",
+   "expect": {
+    "cmd": "sidebar.panel.botChats"
+   }
+  },
+  {
+   "said": "open people in right sidebar",
+   "expect": {
+    "cmd": "sidebar.panel.botPeople"
+   }
+  },
+  {
+   "said": "show runs",
+   "expect": {
+    "cmd": "view.automationsRuns"
+   }
+  },
+  {
+   "said": "open automation runs",
+   "expect": {
+    "cmd": "view.automationsRuns"
+   }
+  },
+  {
+   "said": "review workspace",
+   "expect": {
+    "cmd": "workspaceCleanup.review"
+   }
+  },
+  {
+   "said": "review workspaces for cleanup",
+   "expect": {
+    "cmd": "workspaceCleanup.review"
+   }
+  },
+  {
+   "said": "collapse all projects",
+   "expect": {
+    "cmd": "sidebar.projects.collapseAll"
+   }
+  },
+  {
+   "said": "expand all projects",
+   "expect": {
+    "cmd": "sidebar.projects.expandAll"
+   }
+  },
+  {
+   "said": "zoom in",
+   "expect": {
+    "cmd": "zoom.in"
+   }
+  },
+  {
+   "said": "zoom out",
+   "expect": {
+    "cmd": "zoom.out"
+   }
+  },
+  {
+   "said": "reset zoom",
+   "expect": {
+    "cmd": "zoom.reset"
+   }
+  },
+  {
+   "said": "force reload",
+   "expect": {
+    "cmd": "app.forceReload"
+   }
+  },
+  {
+   "said": "check for updates",
+   "expect": {
+    "cmd": "app.checkForUpdates"
+   }
+  },
+  {
+   "said": "collapse voice chat",
+   "expect": {
+    "host": {
+     "op": "collapse",
+     "project": "voice-chat"
+    }
+   }
+  },
+  {
+   "said": "Collapse the voice-chat project.",
+   "expect": {
+    "host": {
+     "op": "collapse",
+     "project": "voice-chat"
+    }
+   }
+  },
+  {
+   "said": "expand voice chat",
+   "expect": {
+    "host": {
+     "op": "expand",
+     "project": "voice-chat"
+    }
+   }
+  },
+  {
+   "said": "collapse tensorfold",
+   "expect": {
+    "host": {
+     "op": "collapse",
+     "project": "tensorfold"
+    }
+   }
+  },
+  {
+   "said": "hide project voice chat",
+   "expect": {
+    "host": {
+     "op": "hide",
+     "project": "voice-chat"
+    }
+   }
+  },
+  {
+   "said": "Hide the tensorfold project.",
+   "expect": {
+    "host": {
+     "op": "hide",
+     "project": "tensorfold"
+    }
+   }
+  },
+  {
+   "said": "show project voice chat",
+   "expect": {
+    "host": {
+     "op": "show",
+     "project": "voice-chat"
+    }
+   }
+  },
+  {
+   "said": "remove project tensorfold",
+   "expect": {
+    "host": {
+     "op": "remove",
+     "project": "tensorfold"
+    }
+   }
+  },
+  {
+   "said": "delete the tensorfold project",
+   "expect": {
+    "host": {
+     "op": "remove",
+     "project": "tensorfold"
+    }
+   }
+  },
+  {
+   "said": "change theme to light",
+   "expect": {
+    "host": {
+     "op": "theme",
+     "value": "light"
+    }
+   }
+  },
+  {
+   "said": "switch to dark mode",
+   "expect": {
+    "host": {
+     "op": "theme",
+     "value": "dark"
+    }
+   }
+  },
+  {
+   "said": "set the theme to system",
+   "expect": {
+    "host": {
+     "op": "theme",
+     "value": "system"
+    }
+   }
+  },
+  {
+   "said": "light mode",
+   "expect": {
+    "host": {
+     "op": "theme",
+     "value": "light"
+    }
+   }
+  },
+  {
+   "said": "open voice nav in the sidebar",
+   "expect": {
+    "panel": true
+   }
+  },
+  {
+   "said": "Open voice nav in sidebar.",
+   "expect": {
+    "panel": true
+   }
+  },
+  {
+   "said": "show the voice nav panel",
+   "expect": {
+    "panel": true
+   }
+  },
+  {
+   "said": "open home chat",
+   "expect": {
+    "choose": true
+   }
+  },
+  {
+   "said": "go back a step",
+   "expect": {
+    "back": true
+   }
+  },
+  {
+   "said": "Go back to the previous workspace.",
+   "expect": {
+    "back": true
+   }
+  },
+  {
+   "said": "let's go back",
+   "expect": {
+    "back": true
+   }
+  },
+  {
+   "said": "group by PR status",
+   "expect": {
+    "cmd": "sidebar.groupBy.pr-status"
+   }
+  },
+  {
+   "said": "group by status",
+   "expect": {
+    "cmd": "sidebar.groupBy.workspace-status"
+   }
+  },
+  {
+   "said": "group workspaces by project",
+   "expect": {
+    "cmd": "sidebar.groupBy.repo"
+   }
+  },
+  {
+   "said": "ungroup",
+   "expect": {
+    "cmd": "sidebar.groupBy.none"
+   }
+  },
+  {
+   "said": "sort by recent",
+   "expect": {
+    "cmd": "sidebar.sortBy.recent"
+   }
+  },
+  {
+   "said": "sort by name",
+   "expect": {
+    "cmd": "sidebar.sortBy.name"
+   }
+  },
+  {
+   "said": "sort by agent activity",
+   "expect": {
+    "cmd": "sidebar.sortBy.smart"
+   }
+  },
+  {
+   "said": "sort workspaces by project",
+   "expect": {
+    "cmd": "sidebar.sortBy.repo"
+   }
+  },
+  {
+   "said": "sort manually",
+   "expect": {
+    "cmd": "sidebar.sortBy.manual"
+   }
+  },
+  {
+   "said": "collapse server groups",
+   "expect": {
+    "cmd": "sidebar.serverGroups.collapseAll"
+   }
+  },
+  {
+   "said": "expand servers",
+   "expect": {
+    "cmd": "sidebar.serverGroups.expandAll"
+   }
+  },
+  {
+   "said": "collapse projects by server",
+   "expect": {
+    "cmd": "sidebar.serverGroups.collapseAll"
+   }
+  },
+  {
+   "said": "expand chats",
+   "expect": {
+    "cmd": "sidebar.chats.expand"
+   }
+  },
+  {
+   "said": "expand the chats in the sidebar",
+   "expect": {
+    "cmd": "sidebar.chats.expand"
+   }
+  },
+  {
+   "said": "collapse the chats",
+   "expect": {
+    "cmd": "sidebar.chats.collapse"
+   }
+  },
+  {
+   "said": "change theme to light",
+   "expect": {
+    "host": {
+     "op": "theme",
+     "value": "light"
+    }
+   },
+   "screen": {
+    "view": "settings",
+    "settingsPage": "appearance"
+   }
+  }
+ ]
+}

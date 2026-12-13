@@ -1,0 +1,486 @@
+{
+ "summary": {
+  "model": "Qwen4-35B-A3B-Decision",
+  "variant": "budget",
+  "fixture": "synthetic-300",
+  "budget": {
+   "maxOptions": 26,
+   "retrievalSlots": 0
+  },
+  "retrieve": false,
+  "beam": null,
+  "maxMenuOptions": 26,
+  "extra": null,
+  "cases": 40,
+  "correct": 19,
+  "accuracy": 0.475,
+  "correctOneTurn": 19,
+  "errors": 0,
+  "meanSteps": 1.15,
+  "meanStepsCorrect": 1.3157894736842106,
+  "maxStepOptions": 26,
+  "rootOptions": 26,
+  "recentSlots": 5,
+  "stepMs": {
+   "p50": 728,
+   "p90": 1378,
+   "mean": 801
+  },
+  "utteranceMs": {
+   "p50": 738,
+   "p90": 1468
+  },
+  "cache": {
+   "inputTokens": 112835,
+   "cachedTokens": 98392,
+   "hitPct": 87.2
+  }
+ },
+ "rows": [
+  {
+   "said": "go to lunar prism branch of delta graph",
+   "expected": "research/delta-graph (feat/lunar-prism)",
+   "got": "research/delta-graph (feat/lunar-prism)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:p067::1 (26 opts, p=0.96, 969 ms)"
+   ]
+  },
+  {
+   "said": "go to the cedar sink",
+   "expected": "docs/cedar-sync (master)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.63, 1274 ms)"
+   ]
+  },
+  {
+   "said": "go to harbor lab v two workspace",
+   "expected": "medical/harbor-lab-v2 (main)",
+   "got": "medical/harbor-lab-v2 (main)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:p256::main (26 opts, p=0.96, 1376 ms)"
+   ]
+  },
+  {
+   "said": "go to misty lantern branch of velvet maple",
+   "expected": "research/velvet-maple (feat/misty-lantern)",
+   "got": "research/velvet-maple (feat/misty-lantern)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:p065::1 (26 opts, p=0.96, 1449 ms)"
+   ]
+  },
+  {
+   "said": "uh open humble maple branch of amber ledger",
+   "expected": "agents/amber-ledger (feature/humble-maple)",
+   "got": "agents/amber-ledger (feature/humble-maple)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:p176::1 (26 opts, p=0.86, 589 ms)"
+   ]
+  },
+  {
+   "said": "switch to noble atlas",
+   "expected": "agents/noble-atlas (master)",
+   "got": "agents/noble-atlas (master)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:p183::main (26 opts, p=0.96, 728 ms)"
+   ]
+  },
+  {
+   "said": "go to copper cedar branch of lantern viewer",
+   "expected": "tools/lantern-viewer (fix/copper-cedar)",
+   "got": "tools/lantern-viewer (fix/copper-cedar)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:p212::0 (26 opts, p=0.95, 714 ms)"
+   ]
+  },
+  {
+   "said": "uh open humble meadow branch of rapid otter",
+   "expected": "tools/rapid-otter (feature/humble-meadow)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.81, 738 ms)"
+   ]
+  },
+  {
+   "said": "uh open misty willow cli project",
+   "expected": "voice/misty-willow-cli (master)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.66, 774 ms)"
+   ]
+  },
+  {
+   "said": "um take me to lunar prism one",
+   "expected": "infra/lunar-prism (main)",
+   "got": "research/delta-graph (feat/lunar-prism)",
+   "ok": false,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:p067::1 (26 opts, p=0.90, 655 ms)"
+   ]
+  },
+  {
+   "said": "go to noble tundra",
+   "expected": "infra/noble-tundra (master)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.67, 654 ms)"
+   ]
+  },
+  {
+   "said": "go to the misty comet branch of orchard viewer",
+   "expected": "research/orchard-viewer (fix/misty-comet)",
+   "got": "Plan the migration (chat in fix/misty-comet)",
+   "ok": false,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "chat:chat5 (26 opts, p=0.72, 655 ms)"
+   ]
+  },
+  {
+   "said": "um take me to scarlet summit next",
+   "expected": "agents/scarlet-summit-next (main)",
+   "got": "agents/scarlet-summit-next (main)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "part:menu:workspaces:org:agents (26 opts, p=0.41, 654 ms)",
+    "org:agents (26 opts, p=0.83, 1716 ms)",
+    "ws:p190::main (26 opts, p=0.97, 947 ms)"
+   ]
+  },
+  {
+   "said": "open the coral atlas graph",
+   "expected": "games/coral-atlas-graph (master)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.73, 718 ms)"
+   ]
+  },
+  {
+   "said": "open the velvet atlas cache",
+   "expected": "web/velvet-atlas-cache (main)",
+   "got": "web/velvet-atlas-cache (main)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:p153::main (26 opts, p=0.98, 720 ms)"
+   ]
+  },
+  {
+   "said": "can you open the lunar comet",
+   "expected": "infra/lunar-comet (main)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.77, 719 ms)"
+   ]
+  },
+  {
+   "said": "um take me to bright orchard branch of frozen forge cache",
+   "expected": "infra/frozen-forge-cache (fix/bright-orchard)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.66, 1382 ms)"
+   ]
+  },
+  {
+   "said": "go to iron beacon",
+   "expected": "infra/iron-beacon (master)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.80, 1380 ms)"
+   ]
+  },
+  {
+   "said": "switch to jade comet",
+   "expected": "research/jade-comet (main)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.73, 1378 ms)"
+   ]
+  },
+  {
+   "said": "switch to noble falcon",
+   "expected": "infra/noble-falcon (main)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.72, 941 ms)"
+   ]
+  },
+  {
+   "said": "can you open the iron canyon",
+   "expected": "mobile/iron-canyon (master)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.60, 947 ms)"
+   ]
+  },
+  {
+   "said": "go to harbor lab",
+   "expected": "medical/harbor-lab (main)",
+   "got": "medical/harbor-lab-v2 (main)",
+   "ok": false,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:p256::main (26 opts, p=0.64, 950 ms)"
+   ]
+  },
+  {
+   "said": "uh open falcon graph",
+   "expected": "infra/falcon-graph (main)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.60, 657 ms)"
+   ]
+  },
+  {
+   "said": "switch to quiet willow",
+   "expected": "video/quiet-willow (main)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.70, 650 ms)"
+   ]
+  },
+  {
+   "said": "switch to hollow meadow parser v2",
+   "expected": "web/hollow-meadow-parser-v2 (main)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.79, 643 ms)"
+   ]
+  },
+  {
+   "said": "can you open the willow parser one",
+   "expected": "agents/willow-parser (master)",
+   "got": "agents/willow-parser (master)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "part:menu:workspaces:org:agents (26 opts, p=0.56, 618 ms)",
+    "org:agents (26 opts, p=0.89, 997 ms)",
+    "ws:p180::main (26 opts, p=0.97, 857 ms)"
+   ]
+  },
+  {
+   "said": "go to the copper ledger branch of tundra db",
+   "expected": "voice/tundra-db (feat/copper-ledger)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.55, 893 ms)"
+   ]
+  },
+  {
+   "said": "uh open misty cipher branch of jade comet agent",
+   "expected": "research/jade-comet-agent (feature/misty-cipher)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.82, 863 ms)"
+   ]
+  },
+  {
+   "said": "go to the bright prism branch of delta e val v2",
+   "expected": "research/delta-eval-v2 (fix/bright-prism)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.62, 833 ms)"
+   ]
+  },
+  {
+   "said": "go to bright maple branch of solar glacier kit",
+   "expected": "medical/solar-glacier-kit (feature/bright-maple)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.64, 414 ms)"
+   ]
+  },
+  {
+   "said": "um can you open the uh the file explorer",
+   "expected": "Toggle explorer sidebar",
+   "got": "Toggle explorer sidebar",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "menu:views (26 opts, p=0.93, 414 ms)",
+    "cmd:sidebar.explorer.toggle (26 opts, p=0.90, 1057 ms)"
+   ]
+  },
+  {
+   "said": "show me the, uh, the git changes",
+   "expected": "Toggle source control sidebar",
+   "got": "Toggle source control sidebar",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "menu:views (26 opts, p=0.64, 411 ms)",
+    "cmd:sidebar.sourceControl.toggle (26 opts, p=0.90, 1057 ms)"
+   ]
+  },
+  {
+   "said": "go back to where I was before",
+   "expected": "Back worktree history",
+   "got": "Back worktree history",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "cmd:worktree.history.back (26 opts, p=0.91, 855 ms)"
+   ]
+  },
+  {
+   "said": "uh open the task list please",
+   "expected": "Tasks",
+   "got": "Tasks",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "I wanna see the ports like what's running on local host",
+   "expected": "Toggle ports sidebar",
+   "got": "Toggle ports sidebar",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "menu:views (26 opts, p=0.93, 437 ms)",
+    "cmd:sidebar.ports.toggle (26 opts, p=0.90, 250 ms)"
+   ]
+  },
+  {
+   "said": "what's the weather like tomorrow",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.99, 438 ms)"
+   ]
+  },
+  {
+   "said": "so yeah I think that is fine thanks",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.97, 428 ms)"
+   ]
+  },
+  {
+   "said": "um tell me a joke",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.97, 483 ms)"
+   ]
+  },
+  {
+   "said": "go to the copper zeppelin project",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.79, 306 ms)"
+   ]
+  },
+  {
+   "said": "open cedar turbine",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (26 opts, p=0.84, 277 ms)"
+   ]
+  }
+ ]
+}

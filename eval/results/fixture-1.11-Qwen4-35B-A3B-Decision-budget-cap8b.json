@@ -1,0 +1,828 @@
+{
+ "summary": {
+  "model": "Qwen4-35B-A3B-Decision",
+  "variant": "budget",
+  "fixture": "fixture-1.11",
+  "budget": {
+   "maxOptions": 52,
+   "retrievalSlots": 16
+  },
+  "retrieve": true,
+  "beam": null,
+  "maxMenuOptions": 52,
+  "extra": null,
+  "cases": 75,
+  "correct": 73,
+  "accuracy": 0.9733333333333334,
+  "correctOneTurn": 70,
+  "errors": 0,
+  "meanSteps": 0.7733333333333333,
+  "meanStepsCorrect": 0.7534246575342466,
+  "maxStepOptions": 52,
+  "rootOptions": 36,
+  "recentSlots": 6,
+  "stepMs": {
+   "p50": 526,
+   "p90": 962,
+   "mean": 566
+  },
+  "utteranceMs": {
+   "p50": 505,
+   "p90": 965
+  },
+  "cache": {
+   "inputTokens": 139198,
+   "cachedTokens": 123030,
+   "hitPct": 88.4
+  }
+ },
+ "rows": [
+  {
+   "said": "um can you open the uh the file explorer",
+   "expected": "Toggle explorer sidebar",
+   "got": "Toggle explorer sidebar",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "cmd:sidebar.explorer.toggle (38 opts, p=0.71, 640 ms)"
+   ]
+  },
+  {
+   "said": "show me the, uh, the git changes",
+   "expected": "Toggle source control sidebar",
+   "got": "Toggle Changes View",
+   "ok": false,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "cmd:editor.toggleChangesView (40 opts, p=0.68, 928 ms)"
+   ]
+  },
+  {
+   "said": "go back to where I was before",
+   "expected": "Back worktree history",
+   "got": "Back worktree history",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "cmd:worktree.history.back (37 opts, p=0.92, 1042 ms)"
+   ]
+  },
+  {
+   "said": "uh open the task list please",
+   "expected": "Tasks",
+   "got": "Tasks",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "I wanna see the ports like what's running on local host",
+   "expected": "Toggle ports sidebar",
+   "got": "Toggle ports sidebar",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "cmd:sidebar.ports.toggle (38 opts, p=0.96, 976 ms)"
+   ]
+  },
+  {
+   "said": "search uh search in the files for",
+   "expected": "Toggle search sidebar",
+   "got": "Toggle search sidebar",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "cmd:sidebar.search.toggle (40 opts, p=0.67, 507 ms)"
+   ]
+  },
+  {
+   "said": "can you bring up the board the uh the kanban thing",
+   "expected": "Workspace board",
+   "got": "Workspace board",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "cmd:workspace.openBoard (37 opts, p=0.96, 473 ms)"
+   ]
+  },
+  {
+   "said": "hide the side bar, the left one",
+   "expected": "Toggle workspaces sidebar",
+   "got": "Toggle workspaces sidebar",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "cmd:sidebar.left.toggle (38 opts, p=0.92, 469 ms)"
+   ]
+  },
+  {
+   "said": "check the see eye the checks for this PR",
+   "expected": "Toggle checks sidebar",
+   "got": "Toggle checks sidebar",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "cmd:sidebar.checks.toggle (37 opts, p=0.91, 464 ms)"
+   ]
+  },
+  {
+   "said": "go to the, no wait, open the tasks",
+   "expected": "Tasks",
+   "got": "Tasks",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "cmd:view.tasks (37 opts, p=0.92, 473 ms)"
+   ]
+  },
+  {
+   "said": "go to snow storm light",
+   "expected": "snomed/snowstorm-lite (master)",
+   "got": "snomed/snowstorm-lite (master)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:fe3df9e4-ecb5-4a0e-a98d-18bd96c5f6d8::/home/jc230/Projects_WSL2/SNOMED/snowstorm-lite (39 opts, p=0.89, 557 ms)"
+   ]
+  },
+  {
+   "said": "take me to the uh pico pedia master branch",
+   "expected": "tools/picopedia (master)",
+   "got": "tools/picopedia (master)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:3ecd6760-1953-41fa-9b00-fe0e4882951e::/home/jc230/Projects_WSL2/tools/picopedia (48 opts, p=0.94, 557 ms)"
+   ]
+  },
+  {
+   "said": "um open the audio book voice pipeline",
+   "expected": "voice/audiobook-voice-pipeline",
+   "got": "voice/audiobook-voice-pipeline",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:8433f843-b158-4228-a9a8-5b5f781c2a00::/home/jc230/Projects_WSL2/voice/audiobook-voice-pipeline (36 opts, p=0.95, 555 ms)"
+   ]
+  },
+  {
+   "said": "switch to gemma twelve voice chat",
+   "expected": "voice/gemma12-voice-chat",
+   "got": "voice/gemma12-voice-chat",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:538d3e32-d53e-4050-bd51-d2363515acd1::/home/jc230/Projects_WSL2/voice/gemma12-voice-chat (38 opts, p=0.93, 553 ms)"
+   ]
+  },
+  {
+   "said": "uh open the lenny a project",
+   "expected": "misc/Lenia (master)",
+   "got": "misc/Lenia (master)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:5a9bb413-c151-4f59-9441-2ff04f80854d::/home/jc230/Projects_WSL2/misc/Lenia (40 opts, p=0.67, 558 ms)"
+   ]
+  },
+  {
+   "said": "go to the writing graph assistant the agentic graph view one",
+   "expected": "writing/ai-writing-graph-assistant (feat/agentic-graph-view)",
+   "got": "writing/ai-writing-graph-assistant (feat/agentic-graph-view)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:af4d2604-ebb2-4c8e-b591-621f41730af6::/home/jc230/Projects_WSL2/writing/agi-agentic-graph-view (42 opts, p=0.89, 555 ms)"
+   ]
+  },
+  {
+   "said": "the um addressee identification branch",
+   "expected": "writing/ai-writing-graph-assistant (feature/addressee-identification)",
+   "got": "writing/ai-writing-graph-assistant (feature/addressee-identification)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:af4d2604-ebb2-4c8e-b591-621f41730af6::/home/jc230/Projects_WSL2/writing/awga-addressee (37 opts, p=0.94, 561 ms)"
+   ]
+  },
+  {
+   "said": "open the onyx runtime project",
+   "expected": "inference/onnx_runtime",
+   "got": "inference/onnx_runtime",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:cedef192-d651-40e7-bafb-901e716450a6::/home/jc230/Projects_WSL2/inference/onnx_runtime (37 opts, p=0.85, 559 ms)"
+   ]
+  },
+  {
+   "said": "go to plato's key",
+   "expected": "interpretability/platos-key",
+   "got": "interpretability/platos-key",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:e630b9a3-b91d-4666-9f40-8734b678c860::/home/jc230/Projects_WSL2/interpretability/platos-key (37 opts, p=0.95, 542 ms)"
+   ]
+  },
+  {
+   "said": "take me to the, um, refusal bypass, bypasser thing",
+   "expected": "research/refusal-bypasser",
+   "got": "research/refusal-bypasser",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:9547063e-b23f-494a-8fda-b3db4847b518::/home/jc230/Projects_WSL2/research/refusal-bypasser (37 opts, p=0.95, 541 ms)"
+   ]
+  },
+  {
+   "said": "um open kubrick the video one",
+   "expected": "video/kubrick (main)",
+   "got": "video/kubrick (main)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:0fa849e2-d0f5-43f3-b601-7fe66fba8076::/home/jc230/Projects_WSL2/video/kubrick (38 opts, p=0.95, 543 ms)"
+   ]
+  },
+  {
+   "said": "go to the snow storm m c p server workspace",
+   "expected": "snowstorm-mcp",
+   "got": "snowstorm-mcp",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:d9ad712e-c8e5-4177-9908-f4bd719ce6e9::/home/jc230/Projects_WSL2/SNOMED/snowstorm-mcp (49 opts, p=0.94, 540 ms)"
+   ]
+  },
+  {
+   "said": "open L M eval harness",
+   "expected": "research/lm-evaluation-harness (main)",
+   "got": "research/lm-evaluation-harness (main)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:a861dc2a-77ea-406f-a470-be6b569e8e38::/home/jc230/Projects_WSL2/research/lm-evaluation-harness (37 opts, p=0.93, 505 ms)"
+   ]
+  },
+  {
+   "said": "the hybrid search one for snow med",
+   "expected": "snomed/snomed-hybrid-search (main)",
+   "got": "snomed/snomed-hybrid-search (main)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:7f096627-a302-4a98-86f8-328987201973::/home/jc230/Projects_WSL2/SNOMED/snomed-hybrid-search (38 opts, p=0.78, 502 ms)"
+   ]
+  },
+  {
+   "said": "go to quen three point eight flash next testing",
+   "expected": "inference/qwen3-8-flash-next-testing",
+   "got": "inference/qwen3-8-flash-next-testing",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:c837582b-bd0c-49fe-b01d-1d295e0f0f44::/home/jc230/Projects_WSL2/inference/qwen3-8-flash-next-testing (36 opts, p=0.95, 504 ms)"
+   ]
+  },
+  {
+   "said": "uh the catalog uh project survey",
+   "expected": "catalog/project-survey",
+   "got": "catalog/project-survey",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "rag lens, the new version",
+   "expected": "interpretability/raglens-new-version (main)",
+   "got": "interpretability/raglens-new-version (main)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:7912f666-8797-4593-9812-cb5b8af08ade::/home/jc230/Projects_WSL2/interpretability/raglens-new-version (40 opts, p=0.91, 504 ms)"
+   ]
+  },
+  {
+   "said": "medical embeddings please",
+   "expected": "medical-embeddings",
+   "got": "medical-embeddings",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "open the governor branch chat",
+   "expected": "Orca governor branch (chat in ~)",
+   "got": "Orca governor branch (chat in ~)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "chat:040e3541-ad13-4dcf-91a1-c5a2c230a753 (36 opts, p=0.94, 438 ms)"
+   ]
+  },
+  {
+   "said": "what's the weather like tomorrow",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (36 opts, p=0.97, 438 ms)"
+   ]
+  },
+  {
+   "said": "um tell the agent to run the tests again",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (39 opts, p=0.58, 433 ms)",
+    "ctl:none (52 opts, p=0.67, 967 ms)"
+   ]
+  },
+  {
+   "said": "so yeah I think that's, that's fine, thanks",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (36 opts, p=0.94, 435 ms)"
+   ]
+  },
+  {
+   "said": "uh open the haiku site workspace",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (44 opts, p=0.75, 962 ms)"
+   ]
+  },
+  {
+   "said": "go to the generation, um, the generation interface",
+   "expected": "generation-interface",
+   "got": "generation-interface",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:3ecd6760-1953-41fa-9b00-fe0e4882951e::/home/jc230/orca/workspaces/picopedia/nudibranch (37 opts, p=0.96, 962 ms)"
+   ]
+  },
+  {
+   "said": "switch to the voice nav plugin spike",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (51 opts, p=0.56, 967 ms)"
+   ]
+  },
+  {
+   "said": "take me to the TensorFold workspace",
+   "expected": "tensorfold (main)",
+   "got": "tensorfold (main)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:runtime:tensorfold|ws-tensorfold-main (41 opts, p=0.95, 506 ms)"
+   ]
+  },
+  {
+   "said": "open the snowstorm project",
+   "expected": "snomed/snowstorm (master)",
+   "got": "snomed/snowstorm (master)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:f664437a-c431-4550-a947-6faffb47ff07::/home/jc230/Projects_WSL2/SNOMED/snowstorm (40 opts, p=0.74, 504 ms)"
+   ]
+  },
+  {
+   "said": "go to the governor chat",
+   "expected": "Orca governor branch (chat in ~)",
+   "got": "Orca governor branch (chat in ~)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "chat:040e3541-ad13-4dcf-91a1-c5a2c230a753 (36 opts, p=0.89, 499 ms)"
+   ]
+  },
+  {
+   "said": "next tab",
+   "expected": "Next tab (all types)",
+   "got": "Next tab (all types)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "cmd:tab.nextAllTypes (39 opts, p=0.84, 494 ms)"
+   ]
+  },
+  {
+   "said": "open the voice settings",
+   "expected": "Voice settings",
+   "got": "Voice settings",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "close the ports panel",
+   "expected": "Toggle ports sidebar",
+   "got": "Toggle ports sidebar",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "cmd:sidebar.ports.toggle (51 opts, p=0.79, 526 ms)"
+   ]
+  },
+  {
+   "said": "approve that",
+   "expected": "ans:p-1:allow",
+   "got": "ans:p-1:allow",
+   "ok": true,
+   "asks": true,
+   "result": "action",
+   "path": [
+    "menu:answer (37 opts, p=0.86, 525 ms)",
+    "ans:p-1:allow (41 opts, p=0.71, 512 ms)"
+   ]
+  },
+  {
+   "said": "deny that one",
+   "expected": "ans:p-1:deny",
+   "got": "ans:p-1:deny",
+   "ok": true,
+   "asks": true,
+   "result": "action",
+   "path": [
+    "menu:answer (37 opts, p=0.90, 524 ms)",
+    "ans:p-1:deny (41 opts, p=0.74, 575 ms)"
+   ]
+  },
+  {
+   "said": "switch to the voice mode chat tab here",
+   "expected": "Voice mode chat",
+   "got": "Voice mode chat",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "tab:tab-chat (36 opts, p=0.97, 526 ms)"
+   ]
+  },
+  {
+   "said": "go to terminal two",
+   "expected": "Terminal 2",
+   "got": "Terminal 2",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "tab:tab-terminal-2 (40 opts, p=0.90, 502 ms)"
+   ]
+  },
+  {
+   "said": "open the plugins settings",
+   "expected": "Plugins settings",
+   "got": "Plugins settings",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "settings:plugins (51 opts, p=0.94, 453 ms)"
+   ]
+  },
+  {
+   "said": "run the probe echo command",
+   "expected": "Probe: echo",
+   "got": "Probe: echo",
+   "ok": true,
+   "asks": true,
+   "result": "action",
+   "path": [
+    "cmd:plugin:local.probe/probe.echo (38 opts, p=0.88, 547 ms)"
+   ]
+  },
+  {
+   "said": "show me the tasks view",
+   "expected": "Tasks",
+   "got": "Tasks",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "open the picopedia project",
+   "expected": "Project tools/picopedia",
+   "got": "Project tools/picopedia",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "proj:3ecd6760-1953-41fa-9b00-fe0e4882951e (36 opts, p=0.57, 541 ms)"
+   ]
+  },
+  {
+   "said": "go to the tensorfold project",
+   "expected": "tensorfold (main)",
+   "got": "tensorfold (main)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:runtime:tensorfold|ws-tensorfold-main (37 opts, p=0.95, 598 ms)"
+   ]
+  },
+  {
+   "said": "go back",
+   "expected": "nav:back",
+   "got": "nav:back",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "go back again",
+   "expected": "nav:back",
+   "got": "nav:back",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "back to the voice chat one",
+   "expected": "nav:back",
+   "got": "nav:back",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "nav:back (52 opts, p=0.37, 477 ms)"
+   ]
+  },
+  {
+   "said": "take me back",
+   "expected": "nav:back",
+   "got": "nav:back",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "Open the voice chat workspace.",
+   "expected": "Project voice-chat",
+   "got": "Project voice-chat",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "Open the Voice Chat project.",
+   "expected": "Project voice-chat",
+   "got": "Project voice-chat",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "Open Settings.",
+   "expected": "Settings",
+   "got": "Settings",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "Open App Settings.",
+   "expected": "Settings",
+   "got": "Settings",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "cmd:app.settings (42 opts, p=0.95, 530 ms)"
+   ]
+  },
+  {
+   "said": "Open appearance.",
+   "expected": "Appearance settings",
+   "got": "Appearance settings",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "Open chat UI.",
+   "expected": "Chat UI settings",
+   "got": "Chat UI settings",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "Open chat user interface.",
+   "expected": "Chat UI settings",
+   "got": "Chat UI settings",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "Open Project View.",
+   "expected": "Workspaces",
+   "got": "Workspaces",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "open workspaces.",
+   "expected": "Workspaces",
+   "got": "Workspaces",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "Open Workspaces menu.",
+   "expected": "Workspaces",
+   "got": "Workspaces",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "Open activity.",
+   "expected": "Activity",
+   "got": "Activity",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "Go back.",
+   "expected": "nav:back",
+   "got": "nav:back",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "Pinned to new chat in Governor Desk.",
+   "expected": "Voice panel: pin to new chat (Pin to <chat>: keep voice on this chat, e.g. pin to new chat in <workspace>; stop following focus)",
+   "got": "Voice panel: pin to new chat (Pin to <chat>: keep voice on this chat, e.g. pin to new chat in <workspace>; stop following focus)",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "open tools/picopedia",
+   "expected": "Project tools/picopedia",
+   "got": "Project tools/picopedia",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "open a new session in tools/picopedia",
+   "expected": "New chat in tools/picopedia",
+   "got": "New chat in tools/picopedia",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "new:3ecd6760-1953-41fa-9b00-fe0e4882951e (40 opts, p=0.94, 526 ms)"
+   ]
+  },
+  {
+   "said": "open the general section",
+   "expected": "General settings",
+   "got": "General settings",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "settings:general (52 opts, p=0.75, 534 ms)"
+   ]
+  },
+  {
+   "said": "open the appearance section",
+   "expected": "Appearance settings",
+   "got": "Appearance settings",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "settings:appearance (52 opts, p=0.95, 535 ms)"
+   ]
+  },
+  {
+   "said": "show the readme tab",
+   "expected": "README.md",
+   "got": "README.md",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "tab:tab-readme (37 opts, p=0.94, 404 ms)"
+   ]
+  },
+  {
+   "said": "open the photo squeezer project",
+   "expected": "proj:8536b52d-5b6d-4c7c-8f69-86ddf4b64b7a",
+   "got": "misc/compressed_images",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:8536b52d-5b6d-4c7c-8f69-86ddf4b64b7a::/home/jc230/Projects_WSL2/misc/compressed_images (39 opts, p=0.77, 405 ms)"
+   ]
+  },
+  {
+   "said": "open the narrated books pipeline",
+   "expected": "proj:8433f843-b158-4228-a9a8-5b5f781c2a00",
+   "got": "voice/audiobook-voice-pipeline",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "ws:8433f843-b158-4228-a9a8-5b5f781c2a00::/home/jc230/Projects_WSL2/voice/audiobook-voice-pipeline (36 opts, p=0.82, 405 ms)"
+   ]
+  },
+  {
+   "said": "go to the project poll",
+   "expected": "proj:d68716e3-15d8-4ec2-bfc2-ffa71c79abc5",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (39 opts, p=0.76, 406 ms)",
+    "ctl:none (52 opts, p=0.82, 556 ms)"
+   ]
+  }
+ ]
+}
