@@ -99,6 +99,13 @@
         "default": true
       },
       {
+        "key": "dropPhantomTurns",
+        "title": "Drop phantom words",
+        "description": "Drops a one- or two-word transcript whose speech was under 1.5 s and quiet, or under 0.5 s while a reply was playing (a cough, a click or the reply's own voice heard as a word). Each drop is logged with its reason. Applies the next time voice mode connects.",
+        "type": "boolean",
+        "default": true
+      },
+      {
         "key": "cliPath",
         "title": "Orca CLI",
         "description": "Path to the orca CLI; empty to find it.",

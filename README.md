@@ -79,7 +79,20 @@ talk is `?turn_detection=none` plus `input_audio_buffer.commit`.
 
 Voice server URL (required, no default), target (follow focus or pinned), announce switch (off or spoken), voice, speech-to-text model (`sttModel`; empty for the server's default), audio device (part of the mic's PipeWire name, e.g. a headset; empty for the system default), output device (part
 of the speaker's name, e.g. `hdmi`, when it isn't the mic's device), echo cancellation, patience, turn taking, speaking while the agent works (`whenBusy`: steer its running turn, the default, or queue behind it),
-acknowledgements (on/off and four phrase lists), and the path to the `orca` CLI.
+acknowledgements (on/off and four phrase lists), drop phantom words (`dropPhantomTurns`, on by default), and the path to the `orca` CLI.
+
+### Dropped transcripts
+
+Two kinds of transcript never reach the chat, and each drop is logged (`orca plugin logs local.voice-chat`) as
+`transcript dropped: <reason>: "<text>"` with the numbers it was judged on:
+
+- **Phantom words**: at most 2 words (or under 12 characters) from speech shorter than 1.5 s whose loudest 100 ms
+  was below -38 dBFS; while a reply is playing, also anything under 0.5 s however loud. A clear "yes", "no" or
+  "stop" is kept. Push to talk is never filtered. Off with *Drop phantom words*.
+- **Repeats**: the same text as the last turn sent (ignoring case and punctuation) within 30 s. A transcript that
+  repeats the last turn and goes on is a re-transcribed continuation: only the new words are sent.
+
+The thresholds are constants at the top of `src/turnfilter.ts`.
 
 ## Echo cancellation
 

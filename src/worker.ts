@@ -16,6 +16,7 @@ import { parseSttModels, sttErrorNotice, sttModelInUse } from './stt'
 import { createAec3, createAudioBackend, type Aec3Canceller, type AudioBackend } from './audio'
 import { formatServerTest, formatServerTestError, serverSetupError } from './server'
 import { TurnDiagnostics } from './diagnostics'
+import { judgeTurn, normalise, peakDbfs, phantomReason, SpeechClock, type Prior, type Segment, type Verdict } from './turnfilter'
 import { AecDump, dumpWanted } from './aecdump'
 import { ActiveTabReader } from './activetab'
 import { describeDevices, listDevices } from './devices'
@@ -571,6 +572,12 @@ class VoiceSession {
   private lastStatus: Status = 'connecting'
   private lastDetail = ''
   private partial = new Map<string, string>()
+  // Speech time and playback overlap of the turn in progress, for the phantom-word filter.
+  private speech = new SpeechClock()
+  // The last turn that went to the chat, for dropping a repeat of it.
+  private lastSent: Prior | null = null
+  // The dropPhantomTurns setting, read at each connect.
+  private filterOn = true
   private live = new LiveAudio()
   private liveKey: string | null = null
   private liveTimer: ReturnType<typeof setInterval> | null = null
@@ -902,6 +909,7 @@ class VoiceSession {
     const voice = await setting('voice', DEFAULT_VOICE)
     if (voice) url.searchParams.set('voice', voice)
     this.push = (await setting('turnTaking', 'auto')) === 'push'
+    this.filterOn = await setting('dropPhantomTurns', true)
     url.searchParams.set('patience', await setting('patience', 'patient'))
     if (this.push) url.searchParams.set('turn_detection', 'none')
     // With our canceller running, the server's text echo filter only does harm: it dropped a real
@@ -1181,6 +1189,7 @@ class VoiceSession {
       orca.log(`${ev.type}${ev.transcript ? `: ${ev.transcript}` : ''}`)
     switch (ev.type) {
       case 'input_audio_buffer.speech_started':
+        this.speech.started(ev, this.playingNow())
         this.hearing = true
         this.target?.latch()
         if (this.liveDrop) clearTimeout(this.liveDrop)
@@ -1188,6 +1197,7 @@ class VoiceSession {
         this.beginLive()
         break
       case 'input_audio_buffer.speech_stopped':
+        this.speech.stopped(ev, this.playingNow())
         this.hearing = false
         postPanel('voice.hearing', { speaking: false })
         // Fallback for servers that drop a turn silently instead of sending
@@ -1220,6 +1230,7 @@ class VoiceSession {
         // The server heard no usable speech (echo, filler, noise): take the live line down now
         // rather than when the fallback timer fires.
         orca.log(`turn dropped: ${ev.error?.code ?? 'unknown'}`)
+        this.speech.take()
         const id = String(ev.item_id)
         // The turn that cut the reply off was then thrown away: without a word from us the user
         // is left in silence, not knowing whether they were heard.
@@ -1236,19 +1247,33 @@ class VoiceSession {
         postPanel('voice.heard.dropped', { itemId: key })
         break
       }
-      case 'conversation.item.input_audio_transcription.completed':
+      case 'conversation.item.input_audio_transcription.completed': {
         this.interruptedAt = 0
-        this.partial.delete(String(ev.item_id))
-        // The final text replaces the live line for this turn.
-        postPanel('voice.heard', {
-          itemId: this.liveKey ?? String(ev.item_id),
-          text: this.unsent(String(ev.transcript ?? '')),
-          final: true,
-          at: Date.now()
-        })
+        const id = String(ev.item_id)
+        const transcript = String(ev.transcript ?? '')
+        this.partial.delete(id)
+        const seg: Segment = {
+          ...this.speech.take(),
+          peakDbfs: peakDbfs(this.live.turnAudio(), RATE),
+          deliberate: this.push || !this.filterOn
+        }
+        const verdict = this.judge(id, transcript, seg)
+        const key = this.liveKey ?? id
         this.endLive()
-        void this.onUserTurn(String(ev.item_id), String(ev.transcript ?? ''))
+        if (!verdict.keep) {
+          orca.log(`transcript dropped: ${verdict.reason}: ${JSON.stringify(transcript.trim())}`)
+          this.target?.unlatch()
+          postPanel('voice.heard.dropped', { itemId: key })
+          // The server holds the turn open until we answer it; left open, it would fold this
+          // turn's audio into the next one.
+          this.replyDone(id)
+          break
+        }
+        // The final text replaces the live line for this turn.
+        postPanel('voice.heard', { itemId: key, text: verdict.text || transcript, final: true, at: Date.now() })
+        void this.onUserTurn(id, transcript, verdict)
         break
+      }
       case 'response.output_audio.delta':
       case 'response.audio.delta':
         this.responding = true
@@ -1274,7 +1299,10 @@ class VoiceSession {
       case 'external.turn.cancelled': {
         const id = String(ev.item_id)
         const prior = this.heard.get(id)
-        if (prior) {
+        orca.log(`turn ${id} cancelled: the user kept talking${prior ? '' : ' (not a turn we sent)'}`)
+        // Only the latest turn can be continued: a late cancel for one already superseded (its
+        // continuation was spotted by its text) would otherwise clip the words of the next turn.
+        if (prior && this.lastSent?.itemId === id) {
           this.alreadySent = prior
           this.continues = id
         }
@@ -1317,21 +1345,40 @@ class VoiceSession {
     return dropLeadingWords(text.trim(), wordCount(this.alreadySent)) || text
   }
 
-  private async onUserTurn(itemId: string, transcript: string): Promise<void> {
+  private playingNow(): boolean {
+    return this.diag.playing() || (this.audio?.queuedSamples() ?? 0) > 0
+  }
+
+  // Whether a finished transcript goes to the chat, and which of its words. Synchronous, so two
+  // transcripts arriving together are judged in order.
+  private judge(itemId: string, transcript: string, seg: Segment): Verdict {
+    const full = transcript.trim()
+    const now = Date.now()
+    let verdict: Verdict
+    if (this.alreadySent !== null) {
+      // After cancelling a turn the user kept talking in, the server re-sends the whole
+      // utterance, re-transcribed (so words can differ). The chat already has the first part:
+      // keep only the words past it.
+      const tail = dropLeadingWords(full, wordCount(this.alreadySent))
+      const why = tail && this.filterOn ? phantomReason(tail, seg) : null
+      verdict = why ? { keep: false, reason: `continued turn, and the rest is ${why}` } : { keep: true, text: tail, continues: this.continues }
+      this.alreadySent = null
+      this.continues = null
+    } else {
+      verdict = judgeTurn(full, seg, this.lastSent, now)
+      if (verdict.keep && verdict.continues)
+        orca.log(`turn ${itemId} repeats turn ${verdict.continues} and goes on (no external.turn.cancelled came): sending only the new words`)
+    }
+    if (verdict.keep && full) this.lastSent = { norm: normalise(full), at: now, itemId }
+    return verdict
+  }
+
+  private async onUserTurn(itemId: string, transcript: string, verdict: Verdict & { keep: true }): Promise<void> {
     const full = transcript.trim()
     if (!full || !this.target) return
     this.heard.set(itemId, full)
-    // After cancelling a turn the user kept talking in, the server re-sends the whole utterance,
-    // re-transcribed (so words can differ). The chat already has the first part: send only the
-    // words past it.
-    let text = full
-    let continues: string | null = null
-    if (this.alreadySent !== null) {
-      text = dropLeadingWords(full, wordCount(this.alreadySent))
-      this.alreadySent = null
-      continues = this.continues
-      this.continues = null
-    }
+    let text = verdict.text
+    const continues = verdict.continues
     let chat = await this.target.forTurn(itemId, continues)
     if (this.stopped) return
     if (!text) return
