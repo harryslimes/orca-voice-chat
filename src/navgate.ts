@@ -6,6 +6,10 @@
 export const DEFAULT_WAKE_WORDS = 'orca, orka, orcas, or ca, okra'
 // An armed turn ("Orca." on its own, or the nav key) counts for this long in automatic turn taking.
 export const NAV_ARM_MS = 8000
+// Navigation on its own (voice mode off): the microphone stays open this long for the turn.
+export const NAV_LISTEN_MS = 8000
+// Longest a navigation-only session waits for its spoken answer to finish before it closes.
+export const NAV_SPEAK_MAX_MS = 15000
 export const NAV_UNAVAILABLE = "Navigation isn't available right now."
 
 // A word right after the wake word that makes the turn a command: "Orca, show me the ports".
@@ -86,6 +90,15 @@ export type NavResult = {
 }
 export type NavOutcome = 'went' | 'none' | 'blocked' | 'error' | 'confirm' | 'cancelled'
 export type NavAnswer = { outcome: NavOutcome; said: string; pending?: NavPending }
+
+// What the nav key does. Voice mode on: it arms the next turn (or sends it, in push to talk). Voice mode
+// off: it opens the microphone for one navigation turn, with no chat. Pressed again while that is open,
+// it closes it.
+export type NavKeyAction = 'arm' | 'listen' | 'stop-listening'
+export function navKeyAction(state: { voiceOn: boolean; navOnly: boolean }): NavKeyAction {
+  if (state.navOnly) return 'stop-listening'
+  return state.voiceOn ? 'arm' : 'listen'
+}
 
 // Whether the turn after this outcome goes to voice-nav without a wake word: a confirm waits for a yes.
 export function armsNextTurn(outcome: NavOutcome): boolean {

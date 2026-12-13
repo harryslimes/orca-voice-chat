@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { armsNextTurn, detectNav, navAnswer, parseWakeWords, DEFAULT_WAKE_WORDS } from './navgate'
+import { armsNextTurn, detectNav, navAnswer, navKeyAction, parseWakeWords, DEFAULT_WAKE_WORDS, NAV_LISTEN_MS } from './navgate'
 
 const WORDS = parseWakeWords(DEFAULT_WAKE_WORDS)
 const NAV_VERBS = ['go', 'open', 'show', 'switch', 'take', 'jump', 'focus', 'close', 'hide', 'toggle', 'back', 'forward', 'next', 'previous', 'find', 'bring', 'maximize', 'minimize', 'restore', 'select', 'pick', 'approve', 'allow', 'deny', 'answer', 'undo', 'cancel', 'revert']
@@ -211,3 +211,26 @@ for (const said of ['Orca, undo that', 'Orca, cancel', 'Orca, revert the change'
     assert.equal(idle(said).nav, true, said)
   })
 }
+
+test('the nav key with voice mode off opens the mic for a navigation turn; on, it arms the turn', () => {
+  assert.equal(navKeyAction({ voiceOn: false, navOnly: false }), 'listen')
+  assert.equal(navKeyAction({ voiceOn: true, navOnly: false }), 'arm')
+})
+
+test('the nav key pressed again while the mic is open for a navigation turn closes it', () => {
+  assert.equal(navKeyAction({ voiceOn: false, navOnly: true }), 'stop-listening')
+  assert.equal(navKeyAction({ voiceOn: true, navOnly: true }), 'stop-listening')
+})
+
+test('the listen window is a real window', () => {
+  assert.ok(NAV_LISTEN_MS > 0)
+})
+
+// With voice mode off, every turn the mic takes is a command: the wake word is optional.
+test('navigation on its own: a turn with no wake word is a command for voice-nav', () => {
+  const alone = (t: string) => detectNav(t, { wakeWords: WORDS, armed: true })
+  assert.deepEqual(alone('show me the ports'), { nav: true, utterance: 'show me the ports', reason: 'armed' })
+  assert.deepEqual(alone('Orca, go to snowstorm lite'), { nav: true, utterance: 'go to snowstorm lite', reason: 'armed' })
+  assert.deepEqual(alone('Orca.'), { nav: 'arm' })
+  assert.equal(alone('   ').nav, false)
+})

@@ -23,13 +23,15 @@ import { ActiveTabReader } from './activetab'
 import { describeDevices, listDevices } from './devices'
 import { lastReplySpeech, speechPieces } from './replay'
 import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
-import { DEFAULT_WAKE_WORDS, NAV_ARM_MS, NAV_UNAVAILABLE, armsNextTurn, detectNav, navAnswer, parseWakeWords, type NavAnswer, type NavDecision, type NavOutcome, type NavResult } from './navgate'
+import { DEFAULT_WAKE_WORDS, NAV_ARM_MS, NAV_LISTEN_MS, NAV_SPEAK_MAX_MS, NAV_UNAVAILABLE, armsNextTurn, detectNav, navAnswer, navKeyAction, parseWakeWords, type NavAnswer, type NavDecision, type NavOutcome, type NavResult } from './navgate'
 
 const RATE = 24000
 // The voice-nav command the nav gate sends a navigation turn to, when the host can run commands.
 const DEFAULT_NAV_COMMAND = 'plugin:local.voice-nav/voice-nav.go'
 // How long a navigation turn may take before it's answered as unavailable.
 const NAV_TIMEOUT_MS = 5000
+// The answer is sent before its audio comes back: wait this long for the first of it before closing.
+const NAV_SPEAK_GRACE_MS = 1500
 const TAB_POLL_MS = 1000
 // How long after the user stops talking a live line with no final text is taken down.
 const LIVE_DROP_MS = 10000
@@ -295,7 +297,7 @@ function postPanel(event: 'voice.heard' | 'voice.hearing' | 'voice.heard.dropped
 
 function voiceState(): VoiceState & { aec: boolean; mode: TargetMode; notice: string } {
   return {
-    on: session !== null,
+    on: session !== null && !session.isNavOnly(),
     chat: session?.chat?.title ?? '',
     chatId: session?.chat?.sessionId ?? '',
     workspace: session?.chat?.workspace ?? '',
@@ -354,6 +356,10 @@ function postState(): void {
 // The main voice key: with automatic turns it switches voice mode on and off; with push to talk
 // it starts a turn, and the next press sends it.
 async function talk(): Promise<string> {
+  if (session?.isNavOnly()) {
+    session.stop('stopped')
+    return 'Navigation off'
+  }
   if ((await setting('turnTaking', 'auto')) !== 'push') return (await toggle()).message
   if (!session) {
     const r = await toggle()
@@ -365,11 +371,23 @@ async function talk(): Promise<string> {
 // The nav key: the next turn is a navigation command, not dictation. In push to talk it also
 // starts the turn, and the next press sends it. Starts voice mode if it is off, as the talk key does.
 async function navKey(): Promise<string> {
-  if (!session) {
-    const r = await toggle()
-    if (!r.on) return r.message
+  const action = navKeyAction({ voiceOn: session !== null, navOnly: session?.isNavOnly() ?? false })
+  if (action === 'stop-listening') {
+    session?.stop('stopped')
+    return 'Navigation off'
   }
-  return session ? session.navPress() : 'Voice is off'
+  if (action === 'arm') return session ? session.navPress() : 'Voice is off'
+  // Voice mode is off: the microphone opens for one navigation turn. No chat is needed.
+  const s = new VoiceSession()
+  session = s
+  try {
+    await s.startNavOnly()
+    return 'Navigation: say the command'
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    s.stop('error', msg)
+    return `Navigation failed: ${msg}`
+  }
 }
 
 async function toggle(): Promise<{ on: boolean; message: string }> {
@@ -409,7 +427,7 @@ function setStatus(status: Status, title = '', detail = ''): void {
     thinking: 'Voice: waiting for reply',
     speaking: 'Voice: speaking',
     error: 'Voice: error',
-    navigation: 'Voice: navigation'
+    navigation: 'Navigation'
   }
   const tone =
     status === 'off' ? 'neutral' : status === 'error' ? 'danger' : status === 'speaking' ? 'success' : 'accent'
@@ -662,6 +680,9 @@ class VoiceSession {
   // Armed by "Orca." on its own or by the nav key: the next turn is a command. `until` is
   // Infinity in push to talk, where the arm lasts until that turn.
   private navArmed: { until: number; timer: ReturnType<typeof setTimeout> | null } | null = null
+  // Navigation on its own (voice mode off): the mic is open for navigation turns and no chat is involved.
+  private navOnly = false
+  private navListenTimer: ReturnType<typeof setTimeout> | null = null
 
   get chat(): Chat | null {
     return this.target?.chat ?? null
@@ -730,6 +751,28 @@ class VoiceSession {
       this.checkDump()
     }, DIAG_EVERY_MS)
     this.status('listening')
+  }
+
+  isNavOnly(): boolean {
+    return this.navOnly
+  }
+
+  // Navigation on its own: the microphone opens for one navigation turn. No workspace, chat or
+  // target is needed, and nothing is sent to a chat.
+  async startNavOnly(): Promise<void> {
+    this.navOnly = true
+    this.cli = cliPath(await setting('cliPath', ''))
+    const server = await serverInUse()
+    const missing = serverSetupError(server)
+    if (missing) throw new Error(missing)
+    this.transcribeUrl = transcriptionsUrl(server)
+    // Before connecting, as in start(): the speaker must exist before the server can send audio.
+    await this.startAudio()
+    this.server = server
+    await this.loadNavSettings()
+    await this.connect()
+    this.status('navigation')
+    this.listenFor(NAV_LISTEN_MS)
   }
 
   // Records what the echo canceller sees while the flag file exists (see aecdump.ts).
@@ -970,7 +1013,8 @@ class VoiceSession {
     url.searchParams.set('agent', 'external')
     const voice = await setting('voice', DEFAULT_VOICE)
     if (voice) url.searchParams.set('voice', voice)
-    this.push = (await setting('turnTaking', 'auto')) === 'push'
+    // Navigation on its own always listens for the end of speech; the server decides it.
+    this.push = !this.navOnly && (await setting('turnTaking', 'auto')) === 'push'
     this.filterOn = await setting('dropPhantomTurns', true)
     url.searchParams.set('patience', await setting('patience', 'patient'))
     if (this.push) url.searchParams.set('turn_detection', 'none')
@@ -1031,6 +1075,7 @@ class VoiceSession {
     if (this.stopped) return
     this.stopped = true
     this.disarmNav()
+    this.clearListen()
     orca.log(`voice off (${why})`)
     if (this.diagTimer) {
       clearInterval(this.diagTimer)
@@ -1361,6 +1406,12 @@ class VoiceSession {
           void this.onNavTurn(id, transcript, nav, shown)
           break
         }
+        if (this.navOnly) {
+          // Nothing to navigate to: release the turn and keep listening for the one we're waiting for.
+          this.endLive()
+          this.replyDone(id)
+          break
+        }
         const verdict = this.judge(id, transcript, seg)
         const key = this.liveKey ?? id
         this.endLive()
@@ -1483,6 +1534,33 @@ class VoiceSession {
     if (!this.navOn) this.disarmNav()
   }
 
+  // Keeps the microphone open for one turn, then closes it if none comes.
+  private listenFor(ms: number): void {
+    this.clearListen()
+    this.navListenTimer = setTimeout(() => this.endNavOnly(), ms)
+  }
+
+  private clearListen(): void {
+    if (this.navListenTimer) clearTimeout(this.navListenTimer)
+    this.navListenTimer = null
+  }
+
+  // Closes a navigation-only session once its answer has been spoken (or straight away if nothing is).
+  private endNavOnly(): void {
+    this.clearListen()
+    const started = Date.now()
+    const done = (): void => {
+      if (this.stopped) return
+      const waiting = this.playingNow() || Date.now() - started < NAV_SPEAK_GRACE_MS
+      if (waiting && Date.now() - started < NAV_SPEAK_MAX_MS) {
+        setTimeout(done, 200)
+        return
+      }
+      this.stop('stopped')
+    }
+    done()
+  }
+
   navArmedNow(): boolean {
     return this.navArmed !== null && Date.now() < this.navArmed.until
   }
@@ -1519,8 +1597,9 @@ class VoiceSession {
   // Whether a finished transcript is a navigation turn, before the chat sees it. Logged either way,
   // so the alias list can be tuned from the log.
   private navDecision(transcript: string): Exclude<NavDecision, { nav: false }> | null {
-    if (!this.navOn) return null
-    const armed = this.navArmedNow()
+    if (!this.navOn && !this.navOnly) return null
+    // Navigation on its own: every turn is a command, so it counts as armed.
+    const armed = this.navOnly || this.navArmedNow()
     const d = detectNav(transcript, { wakeWords: this.navWords, armed })
     // An armed turn is the next one, whatever it is; an empty transcript doesn't use it up.
     if (armed && transcript.trim()) this.disarmNav()
@@ -1532,12 +1611,14 @@ class VoiceSession {
   // A navigation turn: voice-nav does it, and voice says the answer. Never sent to the chat.
   private async onNavTurn(itemId: string, transcript: string, nav: Exclude<NavDecision, { nav: false }>, shown: string): Promise<void> {
     const heard = transcript.trim()
+    if (this.navOnly) this.clearListen()
     if (nav.nav === 'arm') {
       postPanel('voice.heard', { itemId: shown, text: heard, final: true, at: Date.now() })
       // After the answer is spoken: speaking would otherwise hide the Navigation status.
       this.replyDelta(itemId, 'Yes?')
       this.replyDone(itemId)
-      this.armNav()
+      if (this.navOnly) this.listenFor(NAV_LISTEN_MS)
+      else this.armNav()
       return
     }
     this.target?.unlatch()
@@ -1548,6 +1629,12 @@ class VoiceSession {
     this.replyDelta(itemId, r.said)
     this.replyDone(itemId)
     postPanel('voice.heard', { itemId: shown, text: `${heard} → navigation: ${r.said}`, final: true, at: Date.now() })
+    if (this.navOnly) {
+      // A confirm waits for the yes or no; any other answer is the last thing said.
+      if (armsNextTurn(r.outcome)) this.listenFor(NAV_ARM_MS)
+      else this.endNavOnly()
+      return
+    }
     // A confirm waits for a yes: the next turn goes to voice-nav with no wake word.
     if (armsNextTurn(r.outcome)) this.armNav()
   }
