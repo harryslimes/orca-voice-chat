@@ -114,6 +114,7 @@ export default function activate(api: OrcaWorkerApi): void {
   // Patience and turn taking apply live to an open session.
   orca.settings.onDidChange(({ key }) => {
     if (key === 'voice' || key.startsWith('ack') || key === 'acknowledge' || key === 'serverUrl') void prepareAcksFromSettings()
+    if (session && key === 'serverUrl') void setting('serverUrl', DEFAULT_SERVER).then((u) => session?.switchServer(u))
     if (session && (key === 'patience' || key === 'turnTaking')) void session.applyTurnSettings()
     if (session && (key === 'acknowledge' || key.startsWith('ack'))) void session.loadAcks()
     if (session && key === 'sttModel') void setting('sttModel', '').then((m) => session?.applySttModel(m))
@@ -1106,6 +1107,36 @@ class VoiceSession {
     for (const kind of ACK_KINDS) this.ackPhrases[kind] = on ? await ackList(kind) : []
     this.voice = await setting('voice', DEFAULT_VOICE)
     void acks.prepare(this.server, this.voice, [...Object.values(this.ackPhrases).flat(), DIDNT_CATCH])
+  }
+
+  // Another voice server was picked: move this session to it, keeping the audio and the chat.
+  async switchServer(url: string): Promise<void> {
+    if (this.stopped || !url || url === this.server || serverSetupError(url)) return
+    this.reply?.stop()
+    this.audio?.flush()
+    const old = this.ws
+    this.ws = null // its close handler must not start a reconnect to the old server
+    try {
+      old?.close()
+    } catch {
+      /* already closed */
+    }
+    this.server = url
+    this.transcribeUrl = transcriptionsUrl(url)
+    this.sttSent = null
+    this.sttDefault = ''
+    this.sttInUse = ''
+    this.serverPartials = false
+    this.status('connecting', `Switching to ${new URL(url).host}`)
+    try {
+      await this.loadAcks()
+      await this.connect()
+      orca.log(`voice server switched to ${url}`)
+      this.status('listening')
+      postState()
+    } catch (err) {
+      this.stop('error', `Couldn't connect to ${url}: ${err instanceof Error ? err.message : String(err)}`)
+    }
   }
 
   async applyTurnSettings(): Promise<void> {

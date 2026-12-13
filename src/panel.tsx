@@ -3,6 +3,7 @@ import { Box, Button, Callout, Card, Collapsible, Input, Row, Select, Separator,
 import { parseServerUrl } from './server'
 import type { BackendInfo, Device, SttModel, VoiceInfo, VoiceState } from './protocol'
 import { pickerValue } from './device-picker'
+import { parseServerList, withServer, type ServerEntry } from './servers'
 
 const voices = atom<VoiceInfo[]>([])
 const backendInfo = atom<BackendInfo[]>([])
@@ -42,6 +43,8 @@ const serverResult = atom<{ ok: boolean; message: string } | null>(null)
 const startError = atom('')
 // The settings section: closed by default, so the panel shows what's in use day to day.
 const settingsOpen = atom(false)
+const serversText = atom('')
+const serverList = atom<ServerEntry[]>([])
 const voiceOpen = atom(false)
 const audioOpen = atom(false)
 const serverOpen = atom(false)
@@ -167,11 +170,14 @@ export function setup(ctx: PanelContext): void {
   loadDevices()
   const str = (v: unknown) => (typeof v === 'string' ? v : '')
   const bool = (v: unknown) => v !== false
+  const applyServers = (v: unknown) => (set(serversText, str(v)), set(serverList, parseServerList(str(v))))
+  void settings.get('servers').then(applyServers)
   void settings.get('acknowledge').then((v) => set(ackOn, bool(v)))
   void settings.get('echoCancellation').then((v) => set(echoSetting, bool(v)))
   void settings.get('deviceMatch').then((v) => set(deviceMatch, str(v)))
   void settings.get('outputMatch').then((v) => set(outputMatch, str(v)))
   ctx.subscriptions.push(settings.onDidChange(({ key }) => {
+    if (key === 'servers') void settings.get('servers').then(applyServers)
     if (key === 'acknowledge') void settings.get('acknowledge').then((v) => set(ackOn, bool(v)))
     if (key === 'echoCancellation') void settings.get('echoCancellation').then((v) => set(echoSetting, bool(v)))
     if (key === 'deviceMatch') void settings.get('deviceMatch').then((v) => set(deviceMatch, str(v)))
@@ -432,8 +438,24 @@ export default function Panel() {
             {configured ? (
               <Collapsible title="Server" description={serverSummary()} open={read(serverOpen)} onChange={(v) => set(serverOpen, v)}>
                 <Box direction="column" gap="sm">
+                  {read(serverList).length ? (
+                    <Select
+                      label="Server"
+                      value={read(serverUrl)}
+                      options={[
+                        ...read(serverList).map((e) => ({ value: e.url, label: e.name })),
+                        ...(read(serverList).some((e) => e.url === read(serverUrl))
+                          ? []
+                          : [{ value: read(serverUrl), label: `${serverSummary()} (not in the list)` }])
+                      ]}
+                      onChange={(url) => {
+                        set(serverDraft, url)
+                        void testServer(true)
+                      }}
+                    />
+                  ) : null}
                   <Input
-                    label="Voice server URL"
+                    label={read(serverList).length ? 'URL' : 'Voice server URL'}
                     value={read(serverDraft)}
                     onChange={(v) => set(serverDraft, v)}
                     onSubmit={() => void testServer(true)}
@@ -442,7 +464,13 @@ export default function Panel() {
                     <Button size="sm" onPress={() => testServer(read(serverDraft) !== read(serverUrl))}>
                       {read(serverDraft) !== read(serverUrl) ? 'Save and test' : 'Test'}
                     </Button>
+                    {!read(serverList).some((e) => e.url === read(serverUrl)) ? (
+                      <Button size="sm" variant="ghost" icon="add" onPress={() => void settings.set('servers', withServer(read(serversText), read(serverUrl)))}>
+                        Add to list
+                      </Button>
+                    ) : null}
                   </Row>
+                  <Text muted size="xs">Edit the list in the plugin settings (Voice servers): one URL per line, or name = URL.</Text>
                   {result()}
                 </Box>
               </Collapsible>

@@ -64,6 +64,14 @@
         "default": ""
       },
       {
+        "key": "servers",
+        "title": "Voice servers",
+        "description": "Servers to switch between from the Voice panel, one per line: a realtime URL, or name = URL (e.g. Mac = wss://mac.local:8770/v1/realtime). Voice server above is the one in use.",
+        "type": "string",
+        "multiline": true,
+        "default": ""
+      },
+      {
         "key": "voice",
         "title": "Voice",
         "description": "A voice id from the server's /v1/audio/voices; empty for its default.",

@@ -47,6 +47,9 @@ writes the answers; a voice server does the listening and speaking.
    URL and press **Test connection**, which saves it and reports "Connected, N voices" or the error. The same
    setting is *Voice server* in the plugin settings, and the panel has a small **Test** button beside the server
    line later. Switching voice on with no URL set does nothing but say where to set it.
+   To switch between several servers, list them in *Voice servers* (one per line, a URL or `name = URL`); the
+   panel's Server section then has a picker, and switching moves a running session to the new server without
+   stopping it.
 4. **Choose devices.** On Linux, the panel's Settings section has Microphone and Speaker pickers listing what
    PipeWire has (Refresh devices after plugging something in). They set *Audio device* and *Output device*, which
    can also be typed: any part of a PipeWire name (`pactl list short sources` / `sinks`). Output device empty means

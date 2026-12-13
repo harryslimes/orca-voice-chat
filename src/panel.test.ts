@@ -207,3 +207,25 @@ test('stopping shows no message; a failed start says why; the header is only the
   assert.ok(tree.includes('Voice failed: no mic'), tree.slice(0, 1500))
   p.unmount()
 })
+
+test('the Server section switches between the listed servers and offers to list the current one', async () => {
+  let tests = 0
+  const withTest = { ...requests, 'server.test': () => (tests++, { ok: true, message: 'Connected, 3 voices' }) }
+  const host = mockHost({
+    capabilities: ['settings:own'],
+    requests: withTest as never,
+    settings: { serverUrl: 'wss://other.example/v1/realtime', servers: 'Mac = wss://mac.example/v1/realtime\nGB10 = wss://gb10.example/v1/realtime' }
+  })
+  const p = await mount(panel, { host })
+  await p.settled()
+  await p.toggle({ type: 'Collapsible', label: 'Settings' })
+  await p.toggle({ type: 'Collapsible', label: 'Server' })
+  const tree = JSON.stringify(p.tree())
+  assert.ok(tree.includes('other.example (not in the list)') && tree.includes('Add to list'), tree.slice(0, 3000))
+  await p.select({ label: 'Server' }, 'wss://gb10.example/v1/realtime')
+  assert.equal(host.data().settings.serverUrl, 'wss://gb10.example/v1/realtime')
+  assert.equal(tests, 1, 'switching tests the new server')
+  await p.toggle({ type: 'Collapsible', label: 'Server' })
+  await p.toggle({ type: 'Collapsible', label: 'Settings' })
+  p.unmount()
+})
