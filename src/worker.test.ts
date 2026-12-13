@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { shapeForSpeech, spokenPart } from './speech'
-import { classifyTurn, dropLeadingWords, pickAck, sttModelsUrl, transcriptionsUrl, voicesUrl, wav } from './worker'
+import { classifyTurn, dropLeadingWords, navReplyFrom, pickAck, sttModelsUrl, transcriptionsUrl, voicesUrl, wav } from './worker'
 import { SETUP_MESSAGE, formatServerTest, formatServerTestError, parseServerUrl, serverSetupError } from './server'
 import { NO_STT_CHOICE, parseSttModels, sttErrorNotice, sttModelInUse } from './stt'
 
@@ -157,4 +157,13 @@ test('the connection test asks the voices endpoint and words the outcome', () =>
   assert.ok(formatServerTest(404, null).message.includes('404'))
   assert.equal(formatServerTest(200, { nope: 1 }).ok, false)
   assert.ok(formatServerTestError(new Error('ECONNREFUSED')).message.includes('ECONNREFUSED'))
+})
+
+test('the voice-nav reply is read from the host wrapper .result', () => {
+  const wrapped = { result: { outcome: 'went', said: 'Now in snowstorm lite' } }
+  assert.deepEqual(navReplyFrom(wrapped), { outcome: 'went', said: 'Now in snowstorm lite' })
+  // A bare reply, not wrapped, is not read: only .result counts.
+  assert.equal(navReplyFrom({ outcome: 'went', said: 'Now in snowstorm lite' }), null)
+  assert.equal(navReplyFrom({ result: { outcome: 'maybe', said: 'x' } }), null)
+  assert.equal(navReplyFrom(null), null)
 })

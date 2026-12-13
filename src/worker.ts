@@ -452,10 +452,12 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return Promise.race([p, late]).finally(() => clearTimeout(timer))
 }
 
-// What `commands.execute` answers for a navigation command: { outcome, said }.
-function isNavReply(r: unknown): r is { outcome: NavOutcome; said: string } {
-  const o = r as { outcome?: unknown; said?: unknown } | null
-  return typeof o?.said === 'string' && ['went', 'none', 'blocked', 'error'].includes(String(o.outcome))
+// The voice-nav reply inside what `commands.execute` answers: the host wraps it, so it is read from
+// `.result`. Null when there is no reply of the { outcome, said } shape there.
+export function navReplyFrom(answer: unknown): { outcome: NavOutcome; said: string } | null {
+  const reply = (answer as { result?: unknown } | null)?.result as { outcome?: unknown; said?: unknown } | undefined
+  if (typeof reply?.said !== 'string' || !['went', 'none', 'blocked', 'error'].includes(String(reply.outcome))) return null
+  return { outcome: reply.outcome as NavOutcome, said: reply.said }
 }
 
 // ---------------------------------------------------------------- orca CLI
@@ -1552,7 +1554,8 @@ class VoiceSession {
       const command = await setting('navCommand', DEFAULT_NAV_COMMAND)
       try {
         const r = await withTimeout(host.call('commands.execute', { command, args: { utterance, source: 'voice-chat' } }), NAV_TIMEOUT_MS)
-        if (isNavReply(r)) return r
+        const reply = navReplyFrom(r)
+        if (reply) return reply
         orca.log(`nav failed: commands.execute answered ${JSON.stringify(r).slice(0, 200)}`)
       } catch (err) {
         orca.log(`nav failed: ${String(err)}`)
