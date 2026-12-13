@@ -118,7 +118,7 @@ test('settings sit in closed Voice and Audio sections with summaries; pin, start
   await p.settled()
   const pickers = () => p.findAll({ label: /^(Patience|Voice model|Voice|Speech-to-text model|Push to talk.*)$/ }).filter((e) => e.type !== 'Collapsible')
   assert.equal(pickers().length, 0, 'closed by default')
-  assert.equal(String(p.find({ type: 'Collapsible', label: 'Settings' })?.props.description ?? ''), 'A · Patient')
+  assert.equal(p.find({ type: 'Collapsible', label: 'Settings' })?.props.description, undefined, 'no preview line')
   await p.toggle({ type: 'Collapsible', label: 'Settings' })
   const voice = p.find({ type: 'Collapsible', label: 'Voice' })
   assert.equal(String(voice?.props.description ?? ''), 'A · Patient')

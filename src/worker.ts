@@ -25,6 +25,8 @@ import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat,
 
 const RATE = 24000
 const TAB_POLL_MS = 1000
+// How long after the user stops talking a live line with no final text is taken down.
+const LIVE_DROP_MS = 10000
 const STATUS_ID = 'voice'
 const POLL_MS = 700
 const REPLY_TIMEOUT_MS = 15 * 60 * 1000
@@ -87,7 +89,7 @@ const DEFAULT_SERVER = ''
 // Goes after the first thing said to a chat, not before: Orca names a new chat (and its tab) from
 // the first words of its first message, which would otherwise all be "[Voice mode: …".
 const VOICE_NOTE =
-  "[Voice mode: I'm speaking, so my words are transcribed and may have misheard bits; your replies are read aloud. "
+  "[Voice mode: I'm speaking, so my words may contain transcription errors; your replies are read aloud. "
   + 'Start with what I should hear: short and conversational. '
   + 'Put anything detailed (lists, code, findings) after a line containing only ---; only the part above that line is read out.]'
 
@@ -1205,6 +1207,8 @@ class VoiceSession {
         postPanel('voice.hearing', { speaking: false })
         // Fallback for servers that drop a turn silently instead of sending
         // input_audio_transcription.failed: if no final text follows, take the live line down.
+        // Generous: with Patience at patient the server waits out a pause before it transcribes,
+        // and a shorter wait took the line down just before the final text put it back (a flicker).
         if (this.liveDrop) clearTimeout(this.liveDrop)
         this.liveDrop = setTimeout(() => {
           const key = this.liveKey
@@ -1214,7 +1218,7 @@ class VoiceSession {
           // would hold and the next turn would go to wherever this one was aimed.
           this.target?.unlatch()
           postPanel('voice.heard.dropped', { itemId: key })
-        }, 2500)
+        }, LIVE_DROP_MS)
         break
       case 'conversation.item.input_audio_transcription.delta': {
         // Live partials, if the server sends them: append to what we have for this turn.

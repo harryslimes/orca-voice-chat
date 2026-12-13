@@ -227,14 +227,6 @@ function audioSummary(): string {
   return cancel
 }
 
-// The closed Settings line: the voice, and where sound goes, in a few words.
-function settingsSummary(): string {
-  const v = read(voices).find((x) => x.id === read(current))
-  const voice = v ? (v.description || v.id.split('|')[1] || v.id).replace(/^Cloned:\s*/, '').replace(/\s*\(.*\)$/, '') : ''
-  const speaker = read(on) && read(speakerInUse) ? read(speakerInUse).replace(/\s*\(.*\)$/, '') : ''
-  return [voice, PACE[read(patience)] ?? read(patience), speaker].filter(Boolean).join(' · ')
-}
-
 function serverSummary(): string {
   try {
     return new URL(read(serverUrl)).host
@@ -331,7 +323,7 @@ export default function Panel() {
 
       {/* Settings: the same ones as Orca's plugin settings, here because they change mid-conversation
           or need a live list. Applied straight away. */}
-      <Collapsible title="Settings" description={settingsSummary()} open={read(settingsOpen)} onChange={(v) => set(settingsOpen, v)}>
+      <Collapsible title="Settings" open={read(settingsOpen)} onChange={(v) => set(settingsOpen, v)}>
         <Box direction="column" gap="xs">
             <Collapsible title="Voice" description={voiceSummary()} open={read(voiceOpen)} onChange={(v) => set(voiceOpen, v)}>
               <Box direction="column" gap="md">
