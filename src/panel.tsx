@@ -41,6 +41,7 @@ const serverDraft = atom('')
 const serverResult = atom<{ ok: boolean; message: string } | null>(null)
 const startError = atom('')
 // The settings section: closed by default, so the panel shows what's in use day to day.
+const settingsOpen = atom(false)
 const voiceOpen = atom(false)
 const audioOpen = atom(false)
 const serverOpen = atom(false)
@@ -226,6 +227,14 @@ function audioSummary(): string {
   return cancel
 }
 
+// The closed Settings line: the voice, and where sound goes, in a few words.
+function settingsSummary(): string {
+  const v = read(voices).find((x) => x.id === read(current))
+  const voice = v ? (v.description || v.id.split('|')[1] || v.id).replace(/^Cloned:\s*/, '').replace(/\s*\(.*\)$/, '') : ''
+  const speaker = read(on) && read(speakerInUse) ? read(speakerInUse).replace(/\s*\(.*\)$/, '') : ''
+  return [voice, PACE[read(patience)] ?? read(patience), speaker].filter(Boolean).join(' · ')
+}
+
 function serverSummary(): string {
   try {
     return new URL(read(serverUrl)).host
@@ -318,130 +327,132 @@ export default function Panel() {
 
       {/* Settings: the same ones as Orca's plugin settings, here because they change mid-conversation
           or need a live list. Applied straight away. */}
-      <Box direction="column" gap="xs">
-        <Collapsible title="Voice" description={voiceSummary()} open={read(voiceOpen)} onChange={(v) => set(voiceOpen, v)}>
-          <Box direction="column" gap="md">
-            {configured ? (
-              <>
+      <Collapsible title="Settings" description={settingsSummary()} open={read(settingsOpen)} onChange={(v) => set(settingsOpen, v)}>
+        <Box direction="column" gap="xs">
+            <Collapsible title="Voice" description={voiceSummary()} open={read(voiceOpen)} onChange={(v) => set(voiceOpen, v)}>
+              <Box direction="column" gap="md">
+                {configured ? (
+                  <>
+                    <Select
+                      label="Voice model"
+                      value={b}
+                      placeholder="Loading…"
+                      options={backends.map((x) => ({ value: x, label: nameOf(x) }))}
+                      onChange={(x) => {
+                        set(backend, x)
+                        const preferred = infos.find((i) => i.id === x)?.default_voice
+                        const first = all.find((v) => v.id === preferred) ?? all.find((v) => v.backend === x)
+                        if (first && backendOf(cur) !== x) void choose(first.id)
+                      }}
+                    />
+                    <Select
+                      label="Voice"
+                      value={backendOf(cur) === b ? cur : ''}
+                      placeholder="Pick a voice"
+                      options={inBackend.map((v) => ({ value: v.id, label: v.description || v.id.split('|')[1] || v.id }))}
+                      onChange={(id) => void choose(id)}
+                    />
+                    <Select
+                      label="Speech-to-text model"
+                      value={read(sttCurrent) || STT_DEFAULT}
+                      options={[
+                        { value: STT_DEFAULT, label: read(sttDefault) ? `Server default (${read(sttDefault)})` : 'Server default' },
+                        ...read(sttModels).map((m) => ({
+                          value: m.id,
+                          label: `${m.description || m.id}${m.available ? '' : ' (unavailable)'}`,
+                          disabled: !m.available
+                        }))
+                      ]}
+                      onChange={(id) => void chooseStt(id)}
+                    />
+                    {isOn && read(sttInUse) ? <Text muted size="xs">{`In use: ${read(sttInUse)}`}</Text> : null}
+                    {read(sttError) ? <Text muted size="xs">{read(sttError)}</Text> : null}
+                  </>
+                ) : null}
                 <Select
-                  label="Voice model"
-                  value={b}
-                  placeholder="Loading…"
-                  options={backends.map((x) => ({ value: x, label: nameOf(x) }))}
-                  onChange={(x) => {
-                    set(backend, x)
-                    const preferred = infos.find((i) => i.id === x)?.default_voice
-                    const first = all.find((v) => v.id === preferred) ?? all.find((v) => v.backend === x)
-                    if (first && backendOf(cur) !== x) void choose(first.id)
-                  }}
-                />
-                <Select
-                  label="Voice"
-                  value={backendOf(cur) === b ? cur : ''}
-                  placeholder="Pick a voice"
-                  options={inBackend.map((v) => ({ value: v.id, label: v.description || v.id.split('|')[1] || v.id }))}
-                  onChange={(id) => void choose(id)}
-                />
-                <Select
-                  label="Speech-to-text model"
-                  value={read(sttCurrent) || STT_DEFAULT}
+                  label="Patience"
+                  value={read(patience)}
                   options={[
-                    { value: STT_DEFAULT, label: read(sttDefault) ? `Server default (${read(sttDefault)})` : 'Server default' },
-                    ...read(sttModels).map((m) => ({
-                      value: m.id,
-                      label: `${m.description || m.id}${m.available ? '' : ' (unavailable)'}`,
-                      disabled: !m.available
-                    }))
+                    { value: 'snappy', label: 'Snappy: answers fast, may cut you off' },
+                    { value: 'normal', label: 'Normal' },
+                    { value: 'patient', label: 'Patient: waits through pauses' }
                   ]}
-                  onChange={(id) => void chooseStt(id)}
+                  onChange={(v) => (set(patience, v), void settings.set('patience', v))}
                 />
-                {isOn && read(sttInUse) ? <Text muted size="xs">{`In use: ${read(sttInUse)}`}</Text> : null}
-                {read(sttError) ? <Text muted size="xs">{read(sttError)}</Text> : null}
-              </>
-            ) : null}
-            <Select
-              label="Patience"
-              value={read(patience)}
-              options={[
-                { value: 'snappy', label: 'Snappy: answers fast, may cut you off' },
-                { value: 'normal', label: 'Normal' },
-                { value: 'patient', label: 'Patient: waits through pauses' }
-              ]}
-              onChange={(v) => (set(patience, v), void settings.set('patience', v))}
-            />
-            <Switch
-              label="Push to talk (Ctrl+Shift+Space)"
-              checked={read(push)}
-              onChange={(v) => (set(push, v), void settings.set('turnTaking', v ? 'push' : 'auto'))}
-            />
-            <Switch
-              label={'Acknowledge when you finish ("On it")'}
-              checked={read(ackOn)}
-              onChange={(v) => (set(ackOn, v), void settings.set('acknowledge', v))}
-            />
-          </Box>
-        </Collapsible>
+                <Switch
+                  label="Push to talk (Ctrl+Shift+Space)"
+                  checked={read(push)}
+                  onChange={(v) => (set(push, v), void settings.set('turnTaking', v ? 'push' : 'auto'))}
+                />
+                <Switch
+                  label={'Acknowledge when you finish ("On it")'}
+                  checked={read(ackOn)}
+                  onChange={(v) => (set(ackOn, v), void settings.set('acknowledge', v))}
+                />
+              </Box>
+            </Collapsible>
 
-        <Collapsible title="Audio" description={audioSummary()} open={read(audioOpen)} onChange={(v) => set(audioOpen, v)}>
-          <Box direction="column" gap="md">
-            {read(inputs).length || read(outputs).length ? (
-              <>
-                <Select
-                  label="Microphone"
-                  value={pickerValue(read(deviceMatch), read(inputs)).value || NONE}
-                  options={deviceOptions(read(inputs), read(deviceMatch), 'System default')}
-                  onChange={(v) => {
-                    const val = v === NONE ? '' : v
-                    set(deviceMatch, val)
-                    void settings.set('deviceMatch', val)
-                  }}
+            <Collapsible title="Audio" description={audioSummary()} open={read(audioOpen)} onChange={(v) => set(audioOpen, v)}>
+              <Box direction="column" gap="md">
+                {read(inputs).length || read(outputs).length ? (
+                  <>
+                    <Select
+                      label="Microphone"
+                      value={pickerValue(read(deviceMatch), read(inputs)).value || NONE}
+                      options={deviceOptions(read(inputs), read(deviceMatch), 'System default')}
+                      onChange={(v) => {
+                        const val = v === NONE ? '' : v
+                        set(deviceMatch, val)
+                        void settings.set('deviceMatch', val)
+                      }}
+                    />
+                    <Select
+                      label="Speaker"
+                      value={pickerValue(read(outputMatch), read(outputs)).value || NONE}
+                      options={deviceOptions(read(outputs), read(outputMatch), 'Same device as the mic, else system default')}
+                      onChange={(v) => {
+                        const val = v === NONE ? '' : v
+                        set(outputMatch, val)
+                        void settings.set('outputMatch', val)
+                      }}
+                    />
+                    <Box direction="row">
+                      <Button size="sm" variant="ghost" icon="refresh" onPress={() => loadDevices()}>
+                        Refresh devices
+                      </Button>
+                    </Box>
+                  </>
+                ) : (
+                  <Text muted size="sm">Pick the mic and speaker in the plugin settings (Audio device, Output device).</Text>
+                )}
+                <Switch
+                  label="Echo cancellation (for speakers; not needed with a headset)"
+                  checked={read(echoSetting)}
+                  onChange={(v) => (set(echoSetting, v), void settings.set('echoCancellation', v))}
                 />
-                <Select
-                  label="Speaker"
-                  value={pickerValue(read(outputMatch), read(outputs)).value || NONE}
-                  options={deviceOptions(read(outputs), read(outputMatch), 'Same device as the mic, else system default')}
-                  onChange={(v) => {
-                    const val = v === NONE ? '' : v
-                    set(outputMatch, val)
-                    void settings.set('outputMatch', val)
-                  }}
-                />
-                <Box direction="row">
-                  <Button size="sm" variant="ghost" icon="refresh" onPress={() => loadDevices()}>
-                    Refresh devices
-                  </Button>
+              </Box>
+            </Collapsible>
+
+            {configured ? (
+              <Collapsible title="Server" description={serverSummary()} open={read(serverOpen)} onChange={(v) => set(serverOpen, v)}>
+                <Box direction="column" gap="sm">
+                  <Input
+                    label="Voice server URL"
+                    value={read(serverDraft)}
+                    onChange={(v) => set(serverDraft, v)}
+                    onSubmit={() => void testServer(true)}
+                  />
+                  <Row gap="sm">
+                    <Button size="sm" onPress={() => testServer(read(serverDraft) !== read(serverUrl))}>
+                      {read(serverDraft) !== read(serverUrl) ? 'Save and test' : 'Test'}
+                    </Button>
+                  </Row>
+                  {result()}
                 </Box>
-              </>
-            ) : (
-              <Text muted size="sm">Pick the mic and speaker in the plugin settings (Audio device, Output device).</Text>
-            )}
-            <Switch
-              label="Echo cancellation (for speakers; not needed with a headset)"
-              checked={read(echoSetting)}
-              onChange={(v) => (set(echoSetting, v), void settings.set('echoCancellation', v))}
-            />
-          </Box>
-        </Collapsible>
-
-        {configured ? (
-          <Collapsible title="Server" description={serverSummary()} open={read(serverOpen)} onChange={(v) => set(serverOpen, v)}>
-            <Box direction="column" gap="sm">
-              <Input
-                label="Voice server URL"
-                value={read(serverDraft)}
-                onChange={(v) => set(serverDraft, v)}
-                onSubmit={() => void testServer(true)}
-              />
-              <Row gap="sm">
-                <Button size="sm" onPress={() => testServer(read(serverDraft) !== read(serverUrl))}>
-                  {read(serverDraft) !== read(serverUrl) ? 'Save and test' : 'Test'}
-                </Button>
-              </Row>
-              {result()}
-            </Box>
-          </Collapsible>
-        ) : null}
-      </Box>
+              </Collapsible>
+            ) : null}
+        </Box>
+      </Collapsible>
 
       {/* Last: it grows with what's said, and mustn't push the controls around. */}
       <Separator />

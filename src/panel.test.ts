@@ -118,6 +118,8 @@ test('settings sit in closed Voice and Audio sections with summaries; pin, start
   await p.settled()
   const pickers = () => p.findAll({ label: /^(Patience|Voice model|Voice|Speech-to-text model|Push to talk.*)$/ }).filter((e) => e.type !== 'Collapsible')
   assert.equal(pickers().length, 0, 'closed by default')
+  assert.equal(String(p.find({ type: 'Collapsible', label: 'Settings' })?.props.description ?? ''), 'A · Patient')
+  await p.toggle({ type: 'Collapsible', label: 'Settings' })
   const voice = p.find({ type: 'Collapsible', label: 'Voice' })
   assert.equal(String(voice?.props.description ?? ''), 'A · Patient')
   assert.ok(p.find({ type: 'Collapsible', label: 'Audio' }))
@@ -132,6 +134,7 @@ test('settings sit in closed Voice and Audio sections with summaries; pin, start
   await p.toggle({ label: /^Acknowledge/ })
   assert.equal(host.data().settings.acknowledge, false)
   await p.toggle({ type: 'Collapsible', label: 'Voice' }) // the sections are shared by later mounts
+  await p.toggle({ type: 'Collapsible', label: 'Settings' })
   p.unmount()
 })
 
@@ -170,6 +173,7 @@ test('mic and speaker pickers list the devices, keep a typed name, and save the 
   const host = mockHost({ capabilities: ['settings:own'], requests: withDevices as never, settings: { ...CONFIGURED, deviceMatch: 'Arctis', outputMatch: '' } })
   const p = await mount(panel, { host })
   await p.settled()
+  await p.toggle({ type: 'Collapsible', label: 'Settings' })
   assert.ok(String(p.find({ type: 'Collapsible', label: 'Audio' })?.props.description).startsWith('Arctis 7+ Mono → Arctis 7+ Digital Stereo'))
   await p.toggle({ type: 'Collapsible', label: 'Audio' })
   const tree = JSON.stringify(p.tree())
@@ -182,5 +186,6 @@ test('mic and speaker pickers list the devices, keep a typed name, and save the 
   await p.toggle({ label: /^Echo cancellation/ })
   assert.equal(host.data().settings.echoCancellation, false)
   await p.toggle({ type: 'Collapsible', label: 'Audio' })
+  await p.toggle({ type: 'Collapsible', label: 'Settings' })
   p.unmount()
 })
