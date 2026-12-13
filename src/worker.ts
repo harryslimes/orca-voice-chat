@@ -24,7 +24,7 @@ import { describeDevices, listDevices } from './devices'
 import { lastReplySpeech, speechPieces } from './replay'
 import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
 import { COMMAND_MODE_OFF, COMMAND_MODE_ON, commandKeyAction, entersCommandMode, exitsCommandMode, DEFAULT_WAKE_WORDS, NAV_ARM_MS, NAV_FOLLOW_MS, NAV_LISTEN_MS, NAV_SPEAK_MAX_MS, armsNextTurn, detectNav, navKeyAction, opensFollowUp, parseWakeWords, type NavAnswer, type NavDecision } from './navgate'
-import { navOffReply, NAV_SETTING, navigationOn, navigationSettingChanged, requestNav, startNavigation, tellSpoken } from './navigation'
+import { navOffReply, navigationOn, navigationSettingChanged, requestNav, startNavigation, tellSpoken } from './navigation'
 import type { VoiceControl } from './nav/index.ts'
 
 const RATE = 24000

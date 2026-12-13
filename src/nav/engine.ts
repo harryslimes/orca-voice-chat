@@ -13,6 +13,7 @@ import { recordUse, USAGE_KEY, type UsageStats } from './usage.ts'
 import type { MapSummary } from './protocol.ts'
 import { pendingAnswer } from './worker-reads.ts'
 import { cliRunner, orcaVersion, readSnapshot, type CliRunner } from './snapshot.ts'
+import { activeDecisionServer, parseDecisionServers, SEED_DECISION_SERVERS, type DecisionServer } from './decision-servers.ts'
 
 const MAP_KEY = 'navmap'
 /** Uses recorded since the map was built: the map is rebuilt with fresh weights every USES_PER_REBUILD. */
@@ -69,15 +70,22 @@ export async function setting<T>(key: string, fallback: T): Promise<T> {
   }
 }
 
-/** The API key: the plugin secret, else an environment variable, else a KEY=value line in a file. */
-async function apiKey(): Promise<string | undefined> {
+/** The decision server in use (its line in `decisionServers`, by the URL in `decisionServer`) and the model picked for it. */
+export async function activeDecision(): Promise<{ server: DecisionServer | null; model: string }> {
+  const list = parseDecisionServers(await setting('decisionServers', SEED_DECISION_SERVERS))
+  return { server: activeDecisionServer(await setting('decisionServer', ''), list), model: await setting('decisionModel', '') }
+}
+
+/** The API key: the plugin secret, else an environment variable, else a KEY=value line in a file. `key` names the
+ *  variable for one decision server (its `key=` field); empty uses `apiKeyName`. */
+async function apiKey(key = ''): Promise<string | undefined> {
   try {
     const s = await orca.secrets.get('apiKey')
     if (s) return s
   } catch {
     /* no secrets store */
   }
-  const name = await setting('apiKeyName', 'LITELLM_MASTER_KEY')
+  const name = key || (await setting('apiKeyName', 'LITELLM_MASTER_KEY'))
   if (process.env[name]) return process.env[name]
   const file = await setting('apiKeyFile', '')
   if (!file) return undefined
@@ -89,6 +97,25 @@ async function apiKey(): Promise<string | undefined> {
   }
 }
 
+/** The model ids a decision server lists (its OpenAI-style /models), or an error text for the panel. */
+export async function decisionModels(url: string, key?: string): Promise<{ models: string[]; error?: string }> {
+  const headers: Record<string, string> = {}
+  const token = await apiKey(key ?? '')
+  if (token) headers.authorization = `Bearer ${token}`
+  try {
+    const res = await fetch(`${url.replace(/\/+$/, '')}/models`, { headers, signal: AbortSignal.timeout(8000) })
+    if (!res.ok) return { models: [], error: `${res.status} ${res.statusText}`.trim() }
+    const body = (await res.json()) as { data?: { id?: unknown }[] }
+    const models = (body.data ?? []).map((m) => m.id).filter((id): id is string => typeof id === 'string')
+    return { models }
+  } catch (err) {
+    return { models: [], error: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+/** The first model each decision server lists, once it has been looked up. */
+const firstModel = new Map<string, string>()
+
 export async function decisionConfig(): Promise<DecisionConfig> {
   let extraBody: Record<string, unknown> | undefined
   try {
@@ -97,11 +124,22 @@ export async function decisionConfig(): Promise<DecisionConfig> {
   } catch {
     orca.log('decisionExtraBody is not JSON; ignored')
   }
+  const { server, model } = await activeDecision()
+  if (!server) orca.log('navigation: no decision server is listed (Settings: Navigation: decision servers)')
+  // No model picked: the server's first one, as its /models lists it (looked up once per server).
+  let picked = model
+  if (!picked && server) {
+    if (!firstModel.has(server.url)) {
+      const first = (await decisionModels(server.url, server.key)).models[0]
+      if (first) firstModel.set(server.url, first)
+    }
+    picked = firstModel.get(server.url) ?? ''
+  }
   return {
-    protocol: await setting<'openai-json' | 'jev'>('decisionProtocol', 'openai-json'),
-    url: await setting('decisionUrl', 'http://localhost:4000/v1'),
-    model: await setting('decisionModel', 'deepseek-v4-flash'),
-    apiKey: await apiKey(),
+    protocol: server?.protocol ?? 'openai-json',
+    url: server?.url ?? '',
+    model: picked,
+    apiKey: await apiKey(server?.key ?? ''),
     timeoutMs: await setting('decisionTimeoutMs', 20000),
     extraBody
   }
@@ -120,8 +158,11 @@ export async function rebuild(reason: string): Promise<NavMap> {
       if (!catalog) throw new Error("can't find Orca's plugin typings to generate the map from")
       const snap = await readSnapshot(orca, version, (m) => orca.log(m), run)
       const slots = await setting('retrievalSlots', -1)
+      // The options and the menu style belong to the decision server in use (decision-servers.ts).
+      const { server } = await activeDecision()
       const next = buildMap(snap, catalog, {
-        maxOptions: await setting('maxOptions', DEFAULT_OPTIONS),
+        strategy: server?.menu === 'flat' ? 'flat' : 'budget',
+        maxOptions: server?.options ?? DEFAULT_OPTIONS,
         retrievalSlots: slots < 0 ? undefined : slots,
         usage: ((await orca.storage.get(USAGE_KEY).catch(() => null)) as UsageStats | null) ?? null
       })

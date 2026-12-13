@@ -11,7 +11,8 @@ import type { NavReply } from './protocol.ts'
 import { toReply } from './reply.ts'
 import { CONFIRM_MS, isOpen } from './confirm.ts'
 import { leaves } from './map.ts'
-import { catalogSeen, cliRun, current, currentMap, initEngine, markDirty, noteUse, orcaVersionSeen, rebuild, stopEngine, summary, useCli } from './engine.ts'
+import { catalogSeen, cliRun, current, currentMap, decisionModels, initEngine, markDirty, noteUse, orcaVersionSeen, rebuild, setting, stopEngine, summary, useCli } from './engine.ts'
+import { parseDecisionServers, SEED_DECISION_SERVERS } from './decision-servers.ts'
 import { go, initGo } from './go.ts'
 import { initAct } from './go-act.ts'
 import { initPerform, perform } from './worker-perform.ts'
@@ -87,6 +88,12 @@ export function initNav(api: OrcaWorkerApi, h: NavHost): void {
   orca.panels.handle('nav.configure', async (input) => {
     for (const [k, v] of Object.entries(input)) await orca.settings.set(k, v)
     return { ok: true as const }
+  })
+  // The panel's decision model picker: the models the chosen decision server lists (its /models).
+  orca.panels.handle('nav.decisionModels', async (input) => {
+    const url = String((input as { url?: unknown }).url ?? '')
+    const server = parseDecisionServers(await setting('decisionServers', SEED_DECISION_SERVERS)).find((s) => s.url === url)
+    return decisionModels(url, server?.key)
   })
   // Diagnostic: the view in front and the Settings page, as the history reads them.
   orca.panels.handle('nav.ui', async () => (await ready(), plain((await readView()) ?? { view: 'unknown', settingsPage: null })))

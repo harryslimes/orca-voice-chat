@@ -67,9 +67,11 @@ Talk to an [Orca](https://github.com/stablyai/orca) chat out loud and hear its r
 ## Navigation (experimental)
 
 **Off by default.** Turn on *Navigation (experimental)* in Settings → Plugins → Voice chat. It is experimental
-and needs a **decision server**: a model that picks one option from a list (*Navigation: decision protocol*
-`jev` with a server's URL, e.g. `http://decision-host:8094/v1`, or `openai-json` with an OpenAI-compatible
-chat model). While it is off, nothing of navigation runs: no navigation map is built, no decision server is
+and needs a **decision server**: a model that picks one option from a list. Decision servers are listed in
+*Navigation: decision servers*, one per line with its protocol (`jev`, or `openai-json` for an OpenAI-compatible
+chat model), menu style (nested, or flat for one long list), options per menu and confirm threshold. Pick the
+server and its model in the Voice panel, under Navigation. A single server from before this list is moved into it
+on first run. While it is off, nothing of navigation runs: no navigation map is built, no decision server is
 asked, the wake word is dictation like any other word, the Voice panel shows nothing of it, and the two
 navigation keys (Ctrl+' and Ctrl+;) only answer "Navigation is off" (Orca's keybindings can't follow a
 setting, so the keys stay bound).

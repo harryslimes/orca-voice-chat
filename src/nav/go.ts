@@ -10,7 +10,7 @@ import { pendingAnswer, readScreen, readState, wireSeen, writeState } from './wo
 import { loadHistory, readAppHistory, verifiedAlive } from './worker-history.ts'
 import { CONFIRM_BELOW_DEFAULT, CONFIRM_MS } from './confirm.ts'
 import { planTurn, type TurnState } from './turn.ts'
-import { current, decisionConfig, retrieverFor, setting } from './engine.ts'
+import { activeDecision, current, decisionConfig, retrieverFor, setting } from './engine.ts'
 import { actTurn, blockedElsewhere, doneKindOf, walkTurn } from './go-act.ts'
 
 const LAST_KEY = 'lastResult'
@@ -36,7 +36,7 @@ export async function go(utterance: string, dryRun = false, source = ''): Promis
   const [cfg, beam, confirmBelow, sayLanding, openChat, h, { map: base }, screen, appH] = await Promise.all([
     decisionConfig(),
     setting('beamBelow', 0),
-    setting('confirmBelow', CONFIRM_BELOW_DEFAULT),
+    activeDecision().then((d) => d.server?.confirm ?? CONFIRM_BELOW_DEFAULT),
     setting('sayLanding', true),
     setting('openWithoutChat', 'open'),
     loadHistory(),

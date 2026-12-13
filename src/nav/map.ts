@@ -3,6 +3,7 @@
 // Catalog (generated from Orca's typings), so it can be tested and evaluated without Orca.
 import type { Catalog } from './catalog.ts'
 import { buildBudgetMap } from './map-budget.ts'
+import { buildFlatMap } from './map-flat.ts'
 import { leafNodes } from './map-leaves.ts'
 import { GENERATOR_VERSION, MAP_SCHEMA, MAX_OPTIONS, type BuildOptions, type NavMap, type NavNode, type NavPrompt, type Snapshot } from './map-types.ts'
 
@@ -12,6 +13,7 @@ export { OWN_PLUGIN } from './voice-controls.ts'
 
 export function buildMap(snap: Snapshot, catalog: Catalog, opts: BuildOptions = {}): NavMap {
   if ((opts.strategy ?? 'budget') === 'budget') return buildBudgetMap(snap, catalog, opts)
+  if (opts.strategy === 'flat') return buildFlatMap(snap, catalog, opts)
   const cap = Math.min(opts.maxOptions ?? MAX_OPTIONS, MAX_OPTIONS)
   const { nodes, add, commandIds, wsIds, projectName, here } = leafNodes(snap, catalog)
   const byProject = new Map<string, string[]>()

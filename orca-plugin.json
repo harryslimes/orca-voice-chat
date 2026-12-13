@@ -140,13 +140,6 @@
     ],
     "settings": [
       {
-        "key": "muteSpeech",
-        "title": "Mute speech",
-        "description": "Replies are not read aloud (the chat still gets them). Say \"Orca, unmute speech\" or turn this off to hear them again.",
-        "type": "boolean",
-        "default": false
-      },
-      {
         "key": "serverUrl",
         "title": "Voice server",
         "description": "Realtime WebSocket URL of your voice server, e.g. wss://voice.example:8770/v1/realtime. ?agent=external is added. Required.",
@@ -176,6 +169,13 @@
         "default": ""
       },
       {
+        "key": "muteSpeech",
+        "title": "Mute speech",
+        "description": "Replies are not read aloud (the chat still gets them). Say \"Orca, unmute speech\" or turn this off to hear them again.",
+        "type": "boolean",
+        "default": false
+      },
+      {
         "key": "deviceMatch",
         "title": "Audio device",
         "description": "Part of the mic's PipeWire name (e.g. a headset's name); also used for the speaker unless Output device is set. Empty for the system default.",
@@ -202,13 +202,6 @@
         "description": "Drops a one- or two-word transcript whose speech was under 1.5 s and quiet, or under 0.5 s while a reply was playing (a cough, a click or the reply's own voice heard as a word). Each drop is logged with its reason. Applies the next time voice mode connects.",
         "type": "boolean",
         "default": true
-      },
-      {
-        "key": "cliPath",
-        "title": "Orca CLI",
-        "description": "Path to the orca CLI; empty to find it. Navigation also reads Orca's version and paired servers' workspaces with it.",
-        "type": "string",
-        "default": ""
       },
       {
         "key": "patience",
@@ -308,7 +301,7 @@
       {
         "key": "navEnabled",
         "title": "Navigation (experimental)",
-        "description": "Experimental, off by default. Needs a newer Orca (host API 1.11) and a decision server (Navigation: decision server URL); off on an older Orca. On: say where to go in Orca (\"Orca, open the ports\"); a turn that starts with the wake word is navigation and never goes to the chat. Off: nothing of navigation runs, and every turn goes to the chat.",
+        "description": "Experimental, off by default. Needs a newer Orca (host API 1.11) and a decision server (Navigation: decision servers); off on an older Orca. On: say where to go in Orca (\"Orca, open the ports\"); a turn that starts with the wake word is navigation and never goes to the chat. Off: nothing of navigation runs, and every turn goes to the chat.",
         "type": "boolean",
         "default": false
       },
@@ -320,34 +313,31 @@
         "default": "orca, orka, orcas, or ca, okra"
       },
       {
-        "key": "decisionProtocol",
-        "title": "Navigation: decision protocol",
-        "description": "openai-json: a chat model behind an OpenAI-compatible API, forced to a JSON choice (the stand-in). jev: POST <URL>/decide with a Jev-style request, for a dedicated decision server.",
+        "key": "cliPath",
+        "title": "Navigation: Orca CLI",
+        "description": "Path to the orca CLI; empty to find it. Navigation reads Orca's version and paired servers' workspaces with it.",
         "type": "string",
-        "enum": [
-          "openai-json",
-          "jev"
-        ],
-        "default": "openai-json"
+        "default": ""
       },
       {
-        "key": "decisionUrl",
-        "title": "Navigation: decision server URL",
-        "description": "Base URL, e.g. http://localhost:4000/v1 (LiteLLM) or http://gx10-224c:8094/v1 (a decision server on the GX10).",
+        "key": "decisionServers",
+        "title": "Navigation: decision servers",
+        "description": "One per line: name = URL | protocol=jev or openai-json | menu=nested or flat | options=52 | confirm=0.6 | key=VARIABLE. Each server is one model; pick one in the Voice panel (Navigation). options: options per menu, controls included (flat: the one list); confirm: a pick less sure than this asks first; key: the variable holding its API key, empty for Navigation: API key variable.",
         "type": "string",
-        "default": "http://localhost:4000/v1"
+        "default": "GX10 Qwen4-35B Decision = http://100.73.210.77:8094/v1 | protocol=jev | menu=nested | options=52 | confirm=0.6\nGX10 GLiDE-2B (Flide) = http://100.73.210.77:8103/v1 | protocol=jev | menu=flat | options=255 | confirm=0.6",
+        "multiline": true
+      },
+      {
+        "key": "decisionServer",
+        "title": "Navigation: decision server in use",
+        "description": "The URL of the decision server picked in the Voice panel (Navigation). Empty, or not listed: the first one listed.",
+        "type": "string",
+        "default": ""
       },
       {
         "key": "decisionModel",
         "title": "Navigation: decision model",
-        "description": "Model name the server knows.",
-        "type": "string",
-        "default": "deepseek-v4-flash"
-      },
-      {
-        "key": "decisionExtraBody",
-        "title": "Navigation: extra request fields (JSON)",
-        "description": "Merged into the OpenAI request, e.g. {\"reasoning_effort\":\"low\"}. Empty for none.",
+        "description": "The model the decision server in use runs, picked in the Voice panel from its /models. Empty for the first model it lists.",
         "type": "string",
         "default": ""
       },
@@ -357,6 +347,13 @@
         "description": "Per step.",
         "type": "number",
         "default": 20000
+      },
+      {
+        "key": "decisionExtraBody",
+        "title": "Navigation: extra request fields (JSON)",
+        "description": "Merged into the OpenAI request, e.g. {\"reasoning_effort\":\"low\"}. Empty for none.",
+        "type": "string",
+        "default": ""
       },
       {
         "key": "apiKeyName",
@@ -373,13 +370,6 @@
         "default": ""
       },
       {
-        "key": "maxOptions",
-        "title": "Navigation: options per step",
-        "description": "Options per decision question, controls included. The decision server labels options A-Z, a-z, so 52. Menus are collapsed by usage to fit (NAVMAP-BUDGET.md).",
-        "type": "number",
-        "default": 52
-      },
-      {
         "key": "retrievalSlots",
         "title": "Navigation: shortcut slots",
         "description": "Root options kept for the best name matches of each request (retrieve-then-decide). 0 turns retrieval off. -1 for the default, a third of the options per step, at most 16.",
@@ -392,13 +382,6 @@
         "description": "When the decision model's confidence is below this and a menu is among its top three, ask once more over their contents. 0 turns it off. Needs a server that returns probabilities (decisionProtocol jev).",
         "type": "number",
         "default": 0
-      },
-      {
-        "key": "confirmBelow",
-        "title": "Navigation: confirm below",
-        "description": "A pick the decision model is less sure of than this asks first (\"Did you mean ...?\"). Irreversible actions always ask. 0 turns this off. Needs a server that gives confidence (decisionProtocol jev).",
-        "type": "number",
-        "default": 0.6
       },
       {
         "key": "sayLanding",
@@ -418,6 +401,38 @@
           "start"
         ],
         "default": "open"
+      },
+      {
+        "key": "decisionUrl",
+        "title": "Navigation: decision server URL (legacy)",
+        "description": "Base URL, e.g. http://localhost:4000/v1 (LiteLLM). Legacy: moved into Decision servers on first run; kept only so that run can read it.",
+        "type": "string",
+        "default": "http://localhost:4000/v1"
+      },
+      {
+        "key": "decisionProtocol",
+        "title": "Navigation: decision protocol (legacy)",
+        "description": "openai-json: a chat model behind an OpenAI-compatible API, forced to a JSON choice (the stand-in). jev: POST <URL>/decide with a Jev-style request, for a dedicated decision server. Legacy: moved into Decision servers on first run; kept only so that run can read it.",
+        "type": "string",
+        "enum": [
+          "openai-json",
+          "jev"
+        ],
+        "default": "openai-json"
+      },
+      {
+        "key": "maxOptions",
+        "title": "Navigation: options per step (legacy)",
+        "description": "Options per decision question, controls included. Legacy: moved into Decision servers on first run; kept only so that run can read it.",
+        "type": "number",
+        "default": 52
+      },
+      {
+        "key": "confirmBelow",
+        "title": "Navigation: confirm below (legacy)",
+        "description": "A pick the decision model is less sure of than this asks first. Legacy: moved into Decision servers on first run; kept only so that run can read it.",
+        "type": "number",
+        "default": 0.6
       }
     ],
     "panels": [

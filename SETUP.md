@@ -54,9 +54,10 @@ In the fork: Settings → Plugins → Voice chat.
 - **Voice servers**: one per line, `name = URL` (e.g. `Mac = wss://<voice-host>:8770/v1/realtime`). Pick it in the Voice panel.
 - **Audio device** and **Output device**: part of the mic's and speaker's name. The device lists are Linux-only, so type part of the name.
 - **Navigation (experimental)**: on.
-- **Navigation: decision protocol**: `jev`.
-- **Navigation: decision server URL**: `http://<decision-host>:8094/v1`. The plugin posts to `<URL>/decide`.
-- **Navigation: decision model**: a name for the model. qwen4-decision-serving's server serves one model and ignores it.
+- **Navigation: decision servers**: one per line, `name = URL | protocol=jev | menu=nested | options=52 | confirm=0.6`
+  (`key=VARIABLE` for a server with its own API key). Each line is one model. The two GX10 servers are listed by
+  default. Pick one, and its model, in the Voice panel under Navigation; the pick applies at once, like the voice
+  server. The plugin posts to `<URL>/decide` for `jev`.
 - **Navigation: API key file** and **API key variable**: leave empty unless your decision server needs a key. The
   plugin sends any key it finds as a bearer token to the decision server.
 

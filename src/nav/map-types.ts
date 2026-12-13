@@ -127,8 +127,8 @@ export type NavPrompt = { promptId: string; kind: 'approval' | 'question'; title
 export type BuildOptions = {
   /** Options per menu, controls included (at most 256; default 52). */
   maxOptions?: number
-  /** 'budget' (default): budgeted collapse by usage. 'legacy': the spike's fixed shape. */
-  strategy?: 'budget' | 'legacy'
+  /** 'budget' (default): budgeted collapse by usage. 'flat': one menu of the most used places (map-flat.ts). 'legacy': the spike's fixed shape. */
+  strategy?: 'budget' | 'flat' | 'legacy'
   /** Root options kept free for the per-utterance retrieved shortcuts (budget only). */
   retrievalSlots?: number
   /** Frequent leaves repeated at the root when their group is collapsed (budget only). */

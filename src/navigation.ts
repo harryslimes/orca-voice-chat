@@ -5,6 +5,7 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import { initNav, NAV_OFF, navGo, navSettingChanged, navSpoken, setNavEnabled, setVoiceControlRunner, type NavReply, type VoiceControl } from './nav/index.ts'
 import { NAV_UNAVAILABLE, type NavAnswer } from './navgate'
+import { migrateLegacyDecision, type LegacyDecision } from './nav/decision-servers.ts'
 
 /** The setting that turns navigation on. */
 export const NAV_SETTING = 'navEnabled'
@@ -17,7 +18,9 @@ export const NAV_NEEDS_NEWER_ORCA = `${NAV_OFF}: needs a newer Orca (host API 1.
 // How long a navigation turn may take before it's answered as unavailable.
 const NAV_TIMEOUT_MS = 5000
 // Settings the navigation map is built from: a change rebuilds it.
-const MAP_SETTINGS = new Set(['maxOptions', 'retrievalSlots', 'cliPath'])
+const MAP_SETTINGS = new Set(['retrievalSlots', 'cliPath', 'decisionServer', 'decisionServers'])
+// Plugin storage: set once the single decision server settings have been moved into the list.
+const DECISION_MIGRATED_KEY = 'decisionMigrated'
 
 let orca: OrcaWorkerApi
 
@@ -49,9 +52,34 @@ async function keepOffWhenUnsupported(): Promise<void> {
   }
 }
 
+/** Moves the old single decision server (decisionUrl, decisionProtocol, maxOptions, confirmBelow) into the list, once.
+ *  The old settings stay as they were, so nothing is lost; they are read only here. */
+async function migrateDecisionSettings(): Promise<void> {
+  try {
+    if (await orca.storage.get(DECISION_MIGRATED_KEY)) return
+    const read = async (key: string): Promise<unknown> => orca.settings.get(key as never)
+    const legacy: LegacyDecision = {
+      url: String((await read('decisionUrl')) ?? ''),
+      protocol: String((await read('decisionProtocol')) ?? 'openai-json'),
+      options: Number(await read('maxOptions')),
+      confirm: Number(await read('confirmBelow'))
+    }
+    const list = migrateLegacyDecision(legacy, String((await read('decisionServers')) ?? ''))
+    if (list !== null) {
+      await orca.settings.set('decisionServers', list)
+      await orca.settings.set('decisionServer', legacy.url.trim())
+      orca.log('navigation: moved the single decision server settings into Decision servers')
+    }
+    await orca.storage.set(DECISION_MIGRATED_KEY, true)
+  } catch (err) {
+    orca.log(`navigation: decision settings not moved: ${String(err)}`)
+  }
+}
+
 /** Once, at activation: wires navigation in, and starts it only if the setting is on. */
 export function startNavigation(api: OrcaWorkerApi, opts: { cliPath: () => Promise<string>; controls: Record<VoiceControl, () => Promise<string>> }): void {
   orca = api
+  void migrateDecisionSettings()
   if (!navigationSupported()) {
     orca.log(`navigation: needs host API 1.11; this Orca has ${orca.api.major}.${orca.api.minor}, so it stays off`)
     void keepOffWhenUnsupported()

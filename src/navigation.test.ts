@@ -9,9 +9,8 @@ import type { SnapCommand, Snapshot } from './nav/map.ts'
 
 const manifest = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8')) as {
   engines: { orca: string }
-  contributes: { events?: { on: string }[] }
   capabilities: { kind: string }[]
-  contributes: { commands: { id: string; title: string; callableByPlugins?: boolean }[]; settings: { key: string; title: string; default: unknown }[] }
+  contributes: { commands: { id: string; title: string; callableByPlugins?: boolean }[]; settings: { key: string; title: string; default: unknown }[]; events?: { on: string }[] }
 }
 
 test('a navigation reply is said as it is; a confirm keeps its question', () => {
