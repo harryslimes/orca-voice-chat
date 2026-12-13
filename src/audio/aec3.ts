@@ -257,7 +257,12 @@ function toPcm(x: Float32Array, samples: number): Buffer {
   return b
 }
 
+// Sees each block exactly as AEC3 does, at 16 kHz: the mic, the reference placed beside it, and
+// the cleaned mic. For recording a session to study the canceller offline.
+export type Aec3Tap = (mic: Float32Array, reference: Float32Array, clean: Float32Array) => void
+
 export class Aec3Canceller implements EchoCanceller {
+  tap: Aec3Tap | null = null
   private readonly feeder: ReferenceFeeder
   private readonly micDown: StreamResampler
   private readonly refDown: StreamResampler
@@ -308,6 +313,13 @@ export class Aec3Canceller implements EchoCanceller {
       clean16 = mic16
     }
     this.frames++
+    if (this.tap) {
+      try {
+        this.tap(mic16, ref16, clean16)
+      } catch {
+        this.tap = null
+      }
+    }
     const up = this.micUp.process(clean16)
     // The up-resampler can be a sample off a frame's size when the size isn't a multiple of the
     // rate ratio; carry the remainder so the stream stays continuous.

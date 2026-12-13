@@ -16,6 +16,7 @@ import { parseSttModels, sttErrorNotice, sttModelInUse } from './stt'
 import { createAec3, createAudioBackend, type Aec3Canceller, type AudioBackend } from './audio'
 import { formatServerTest, formatServerTestError, serverSetupError } from './server'
 import { TurnDiagnostics } from './diagnostics'
+import { AecDump, dumpWanted } from './aecdump'
 import { lastReplySpeech, speechPieces } from './replay'
 import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
 
@@ -519,6 +520,7 @@ class VoiceSession {
   private aec: Aec3Canceller | null = null
   private diag = new TurnDiagnostics()
   private diagTimer: ReturnType<typeof setInterval> | null = null
+  private dump: AecDump | null = null
   private reply: ReplyTracker | null = null
   // The server's full transcript per turn, recorded the moment it arrives (before the slow send).
   private heard = new Map<string, string>()
@@ -654,8 +656,38 @@ class VoiceSession {
     orca.log(
       `voice on: chat ${chat.sessionId} (${chat.title}) mode=${this.target.mode} mic=${input ?? 'default'} out=${output ?? 'default'} aec=${this.aec ? 'on' : systemEchoCancel?.direction === 'mic' ? 'system' : 'off'}`
     )
-    this.diagTimer = setInterval(() => orca.log(this.diag.line(this.aec?.stats() ?? null)), DIAG_EVERY_MS)
+    this.checkDump()
+    this.diagTimer = setInterval(() => {
+      orca.log(this.diag.line(this.aec?.stats() ?? null))
+      this.checkDump()
+    }, DIAG_EVERY_MS)
     this.status('listening')
+  }
+
+  // Records what the echo canceller sees while the flag file exists (see aecdump.ts).
+  private checkDump(): void {
+    const aec = this.aec
+    if (!aec) return
+    const want = dumpWanted()
+    if (want && !this.dump) {
+      try {
+        const dump = new AecDump()
+        this.dump = dump
+        aec.tap = (m, r, c) => {
+          if (!dump.write(m, r, c)) aec.tap = null
+        }
+        orca.log(`aec dump: recording to ${dump.dir}`)
+      } catch (err) {
+        orca.log(`aec dump failed: ${String(err)}`)
+      }
+    } else if (!want && this.dump) this.endDump()
+  }
+
+  private endDump(): void {
+    if (this.aec) this.aec.tap = null
+    this.dump?.close()
+    if (this.dump) orca.log(`aec dump: closed ${this.dump.dir}`)
+    this.dump = null
   }
 
   // The status bar names the target; when focus moved somewhere without a chat it says the
@@ -869,6 +901,7 @@ class VoiceSession {
     }
     this.diagTimer = null
     this.target?.dispose()
+    this.endDump()
     if (this.replayTimer) clearTimeout(this.replayTimer)
     this.reply?.stop()
     this.endLive()

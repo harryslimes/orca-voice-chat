@@ -85,6 +85,12 @@ already a PipeWire/PulseAudio echo-cancel source turns AEC3 off, so the echo isn
 on, the plugin log gets a `diag:` line every 30 s: AEC3's delay estimate and ERLE, and how many speech starts,
 committed turns and failed transcriptions there were, and how many of each came while a reply was playing.
 
+To study the canceller offline, `touch ~/.cache/orca-voice-chat/aec-dump`: while that file exists (checked
+every 30 s) the session records what AEC3 sees as three aligned 16 kHz WAVs (mic, the reference beside it,
+the cleaned mic) under `~/.cache/orca-voice-chat/aec-dumps/<time>/`, up to ten minutes. Remove the file to
+stop. `node scripts/aec-analyze.mjs <dir>` then gives, per reply, where the echo really sits against the
+reference (cross-correlation), how strong it is, and how much the canceller removed.
+
 ## Requirements
 
 - Linux with PipeWire (`pw-cat`, `pactl`); macOS and Windows use the bundled native audio helper
