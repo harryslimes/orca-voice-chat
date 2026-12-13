@@ -8,6 +8,7 @@ import { hasNoChat, type OpenChat } from './open-chat.ts'
 import { RIGHT_TAB } from './undo.ts'
 import { hostCall } from './worker-history.ts'
 import { runVoiceControl } from './voice-controls.ts'
+import { createWorkspaceArgs, pairedProject } from './new-workspace.ts'
 
 /** A move that can't be made from here (another server): said, not an error. */
 export class Blocked extends Error {}
@@ -103,6 +104,11 @@ export async function perform(a: NavAction, utterance = ''): Promise<string> {
       const r = (await orca.host.call('agent.launch', { workspaceId: a.workspaceId, agent: a.agent, kind: 'chat' } as never)) as { terminalId: string | null }
       return r.terminalId === null ? `started a ${a.agent} chat in ${a.workspaceId}` : `started ${a.agent} in ${a.workspaceId} (terminal ${r.terminalId})`
     }
+    case 'workspace.create': {
+      const r = await createWorkspace(a)
+      commandSaid = r.said
+      return r.performed
+    }
     case 'project.open':
       await orca.host.call('project.open', { projectId: a.projectId })
       return `opened project ${a.projectId}`
@@ -145,3 +151,33 @@ export async function openWorkspace(workspaceId: string): Promise<string> {
   }
 }
 
+
+/**
+ * A new worktree workspace with a chat, then shown. This desktop's own projects go through the host
+ * (workspace.create, then agent.launch as a chat, then workspace.open); a paired server's through its CLI
+ * (orca worktree create --agent --surface chat --activate), which the host's workspace.create doesn't reach.
+ */
+async function createWorkspace(a: Extract<NavAction, { type: 'workspace.create' }>): Promise<{ performed: string; said: string }> {
+  const paired = pairedProject(a.projectId)
+  if (paired) {
+    const run = deps.run()
+    if (!run) throw new Error("can't create a workspace on a paired server without Orca's CLI")
+    // Setup and the agent's start can take a while.
+    const r = (await run(createWorkspaceArgs(a, paired), 180000)) as { worktree?: { id?: string; displayName?: string }; worktreeId?: string }
+    const id = r?.worktree?.id ?? r?.worktreeId
+    if (id) await openWorkspace(`runtime:${paired.environment}|${id}`).catch(() => undefined)
+    const name = r?.worktree?.displayName || a.name
+    return { performed: `created workspace ${id ?? a.name} on ${paired.environment} (CLI)`, said: `Created workspace ${name} in ${a.project}, with a Claude chat` }
+  }
+  if (!orca.host.has('workspace.create')) throw new Error("this Orca can't create a workspace for a plugin")
+  const r = await orca.host.call('workspace.create', { projectId: a.projectId, name: a.name, open: true })
+  let chat = 'with a Claude chat'
+  try {
+    await orca.host.call('agent.launch', { workspaceId: r.workspaceId, agent: a.agent, kind: 'chat' } as never)
+  } catch (err) {
+    orca.log(`new workspace ${r.workspaceId}: chat not started: ${err instanceof Error ? err.message : String(err)}`)
+    chat = "but its chat didn't start"
+  }
+  await openWorkspace(r.workspaceId).catch(() => undefined)
+  return { performed: `created workspace ${r.workspaceId}`, said: `Created workspace ${a.name} in ${a.project}, ${chat}` }
+}

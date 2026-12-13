@@ -101,6 +101,7 @@ async function performNode(t: ActTurn, action: NavAction, result: GoResult, stat
   if (!result.performed) return next
   if ((action.type === 'commands.execute' || action.type === 'host.call' || action.type === 'voice.control') && saidByCommand()) result.spoken = saidByCommand()!
   if (action.type === 'agent.launch') result.spoken = `Started a new chat in ${node.label.replace(/^New chat in /, '')}`
+  if (action.type === 'workspace.create') result.spoken = saidByCommand() ?? `Created workspace ${action.name} in ${action.project}, with a Claude chat`
   await noteUse(node.id)
   await noteNav(node)
   if (inv) {

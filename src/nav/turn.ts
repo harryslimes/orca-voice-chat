@@ -11,6 +11,7 @@ import { historyCommand, type HistoryCommand } from './steps.ts'
 import { shortcutFor } from './shortcut.ts'
 import { answerOf, isNewRequest } from './confirm-words.ts'
 import { wordsFirst } from './host-actions.ts'
+import { newWorkspaceIntent, newWorkspaceNode } from './new-workspace.ts'
 import { alreadyHere } from './here.ts'
 import type { Retriever } from './retrieve.ts'
 import { emptyJournal, topEntry, withUndo, type Journal } from './undo.ts'
@@ -123,7 +124,8 @@ export async function planTurn(t: TurnInput): Promise<Plan> {
 
 /** "collapse X", "hide project X", "remove project X", "change theme to light", "open voice nav in the sidebar". */
 function actionByWords(t: TurnInput, state: TurnState): Plan | null {
-  const found = wordsFirst(t.map, t.utterance, t.hostHas ?? (() => false))
+  const create = newWorkspaceIntent(t.utterance)
+  const found = (create ? newWorkspaceNode(t.map, create, t.now, t.screen?.focusedWorkspaceId) : null) ?? wordsFirst(t.map, t.utterance, t.hostHas ?? (() => false))
   if (!found) return null
   if ('cannot' in found) return { kind: 'say', text: found.cannot, state }
   const node = found.node

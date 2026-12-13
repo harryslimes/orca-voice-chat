@@ -12,6 +12,10 @@ import { buildMap, bestWorkspace, type NavMap, type Snapshot, type SnapWorkspace
 import { mergeRuntimeChats, mergeRuntimeTimes, type CliChat } from '../src/nav/snapshot.ts'
 import { shortcutFor } from '../src/nav/shortcut.ts'
 import type { Catalog } from '../src/nav/catalog.ts'
+import { createWorkspaceArgs, newWorkspaceIntent, newWorkspaceNode, pairedProject, workspaceName } from '../src/nav/new-workspace.ts'
+import { planTurn, emptyState } from '../src/nav/turn.ts'
+import { riskOf } from '../src/nav/risk.ts'
+import type { DecisionResponse } from '../src/nav/decide.ts'
 
 const fx = JSON.parse(readFileSync(new URL('./fixture-1.11.json', import.meta.url), 'utf8')) as { snapshot: Snapshot; catalog: Catalog }
 
@@ -136,6 +140,52 @@ assert.equal((shortcutFor(map, 'open chat in Big Boss') as { node: { id: string 
   assert.equal(bestWorkspace([w('a', 5), w('b', 1)], new Map([['a', 0], ['b', 10]])).id, 'b', 'the newest chat')
   assert.equal(bestWorkspace([w('m', null, 'main'), w('f', null, 'feature')], new Set()).id, 'f', 'a worktree over main on a tie')
   assert.equal(bestWorkspace([w('m', 9, 'main'), w('f', 1, 'feature')], new Set()).id, 'm', 'a known time still wins')
+}
+
+// --- 3. "New workspace in <project>": a new worktree with a Claude chat, asked first.
+for (const [u, want] of [
+  ['new workspace in tools/picopedia', { project: 'tools/picopedia', name: null }],
+  ['New worktree in tools picopedia.', { project: 'tools picopedia', name: null }],
+  ['create a workspace in the tools/picopedia project', { project: 'tools/picopedia', name: null }],
+  ['Create a new worktree for tools/picopedia called fix search', { project: 'tools/picopedia', name: 'fix search' }],
+  ['make a new workspace called fix search in tools/picopedia', { project: 'tools/picopedia', name: 'fix search' }],
+  ['add a worktree to tools/picopedia', { project: 'tools/picopedia', name: null }],
+  ['create a workspace', { project: null, name: null }],
+  ['um can you create a new workspace please', { project: null, name: null }]
+] as const) assert.deepEqual(newWorkspaceIntent(u), want, u)
+for (const u of ['open the workspace in tools/picopedia', 'new chat in tools/picopedia', 'open workspaces', 'go to the generation-interface workspace', 'workspace board', 'remove project tools/picopedia'])
+  assert.equal(newWorkspaceIntent(u), null, u)
+
+assert.equal(workspaceName('Fix search!', 0), 'fix-search')
+assert.match(workspaceName(null, Date.UTC(2026, 11, 13, 21, 4)), /^voice-\d{4}-\d{4}$/)
+assert.deepEqual(pairedProject(PID), { environment: ENV, repoId: REPO })
+assert.equal(pairedProject('local-repo'), null)
+assert.deepEqual(createWorkspaceArgs({ name: 'fix-search', agent: 'claude' }, { environment: ENV, repoId: REPO }), [
+  'worktree', 'create', '--name', 'fix-search', '--repo', `id:${REPO}`, '--agent', 'claude', '--surface', 'chat', '--activate', '--environment', ENV
+])
+{
+  const r = newWorkspaceNode(map, { project: 'tools/picopedia', name: 'fix search' }, 0)
+  assert.ok(r && 'node' in r)
+  assert.deepEqual(r.node.action, { type: 'workspace.create', projectId: PID, project: 'tools/picopedia', name: 'fix-search', agent: 'claude' })
+  assert.equal(riskOf(r.node.action!).risk, 'irreversible')
+  // No project said: the one on screen; none on screen: ask which.
+  const here = newWorkspaceNode(map, { project: null, name: null }, 0, WT)
+  assert.ok(here && 'node' in here && here.node.action?.type === 'workspace.create' && here.node.action.projectId === PID)
+  assert.ok((newWorkspaceNode(map, { project: null, name: null }, 0, null) as { cannot: string }).cannot.startsWith('Which project'))
+  assert.equal(newWorkspaceNode(map, { project: 'no such project', name: null }, 0), null)
+}
+{
+  const neverAsk = async (): Promise<DecisionResponse> => {
+    throw new Error('the model is not asked')
+  }
+  const cfg = { protocol: 'jev' as const, url: 'x', model: 'm' }
+  const p = await planTurn({ map, utterance: 'New workspace in tools/picopedia', now: 0, state: emptyState(), cfg, ask: neverAsk, confirmBelow: 0.6 })
+  assert.equal(p.kind, 'confirm')
+  assert.ok(p.kind === 'confirm' && p.pending.action.type === 'workspace.create')
+  assert.match(p.kind === 'confirm' ? p.pending.question : '', /^Confirm: new workspace voice-\d{4}-\d{4} in tools\/picopedia, with a Claude chat\?$/)
+  // "yes" runs it.
+  const yes = await planTurn({ map, utterance: 'yes', now: 1_000, state: p.state, cfg, ask: neverAsk, confirmBelow: 0.6 })
+  assert.equal(yes.kind === 'act' && yes.node.action?.type, 'workspace.create')
 }
 
 console.log('test-test5: ok')

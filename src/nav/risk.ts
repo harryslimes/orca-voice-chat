@@ -130,6 +130,8 @@ export function riskOf(a: NavAction): RiskOf {
       return { risk: 'safe', why: 'starts a new chat; nothing is lost' }
     case 'undo':
       return { risk: 'safe', why: 'reverses a recorded change' }
+    case 'workspace.create':
+      return { risk: 'irreversible', why: 'creates a new branch and worktree on disk' }
     case 'agent.respond':
       return { risk: 'irreversible', why: 'answers the agent: approving or denying is not undone' }
     case 'commands.execute':

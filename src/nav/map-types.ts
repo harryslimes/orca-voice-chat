@@ -31,6 +31,8 @@ export type NavAction =
   | { type: 'voice.control'; control: VoiceControl }
   /** The approval or question the agent in a chat is waiting on (live, per request). */
   | { type: 'agent.respond'; orcaSessionId: string; promptId: string; optionId: string }
+  /** A new worktree workspace in a Git project, with an agent chat started in it, then shown (new-workspace.ts). */
+  | { type: 'workspace.create'; projectId: string; project: string; name: string; agent: string }
   /** Starts a new agent session in a workspace ("New chat in <project>"). */
   | { type: 'agent.launch'; workspaceId: string; agent: string }
   /** Reverses the newest journaled change (undo.ts). Offered only at the root, per request. */
