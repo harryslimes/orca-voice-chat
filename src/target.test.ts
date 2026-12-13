@@ -491,3 +491,79 @@ test('pinned: replies keep coming wherever focus goes', async () => {
   await h.advance(FOCUS_DEBOUNCE_MS * 2)
   assert.deepEqual(h.moves, [])
 })
+
+// ------------------------------------------------ the chat tab in front
+
+test('the locator prefers the chat tab in front over the most recently active chat', async () => {
+  let shown: string | null = 'old'
+  const loc = new ChatLocator({
+    listWorkspaces: async () => [{ id: 'ws', path: '/p', hostId: 'local' }],
+    cli: async <T,>() =>
+      ({
+        agents: [
+          { kind: 'chat', agent: 'claude', orcaSessionId: 'old', worktreeId: 'ws', title: 'Old', updatedAt: 1 },
+          { kind: 'chat', agent: 'claude', orcaSessionId: 'busy', worktreeId: 'ws', title: 'Busy worker', updatedAt: 9 }
+        ]
+      }) as T,
+    log: () => undefined,
+    activeChat: () => shown
+  })
+  assert.equal((await loc.find({ workspaceId: 'ws', displayName: 'ws' }))?.sessionId, 'old')
+  shown = 'not-listed'
+  assert.equal((await loc.find({ workspaceId: 'ws', displayName: 'ws' }))?.sessionId, 'busy', 'unknown tab: newest chat')
+  shown = null
+  assert.equal((await loc.find({ workspaceId: 'ws', displayName: 'ws' }))?.sessionId, 'busy')
+})
+
+test('another chat tab coming to the front retargets; the same tab again does nothing', async () => {
+  const A2 = chat('a2', 'Chat A2')
+  const h = harness({ wsA: A2 })
+  const target = new ChatTarget(h.deps, A, 'wsA')
+  target.focusChanged(focus('wsA'))
+  await h.advance(FOCUS_DEBOUNCE_MS)
+  assert.deepEqual(h.lookups, [], 'already there')
+  target.tabShown('a') // the target's own tab
+  target.tabShown(null) // a terminal
+  await h.advance(0)
+  assert.deepEqual(h.lookups, [])
+  target.tabShown('a2')
+  await h.advance(0)
+  assert.equal(target.chat.sessionId, 'a2')
+  assert.deepEqual(h.moves, ['a>a2'], 'a reply still coming from the other tab is dropped')
+  target.tabShown('a2')
+  await h.advance(0)
+  assert.deepEqual(h.lookups, ['wsA'], 'looked up once')
+})
+
+test('a turn started while the tab switch is being looked up goes to the new tab', async () => {
+  let release: (c: Chat) => void = () => undefined
+  const h = harness({})
+  h.deps.locate = () => new Promise<Chat | null>((r) => (release = r))
+  const target = new ChatTarget(h.deps, A, 'wsA')
+  target.focusChanged(focus('wsA'))
+  await h.advance(FOCUS_DEBOUNCE_MS)
+  target.tabShown('a2')
+  target.latch()
+  let sent: Chat | null = null
+  void target.forTurn('t1').then((c) => (sent = c))
+  await flush()
+  assert.equal(sent, null)
+  release(chat('a2'))
+  await flush()
+  assert.equal((sent as Chat | null)?.sessionId, 'a2')
+})
+
+test('pinned ignores the tab in front; so does a workspace switch in progress', async () => {
+  const h = harness({ wsA: chat('a2'), wsB: B })
+  const pinned = new ChatTarget(h.deps, A, 'wsA', 'pinned')
+  pinned.focusChanged(focus('wsA'))
+  pinned.tabShown('a2')
+  await h.advance(FOCUS_DEBOUNCE_MS)
+  assert.equal(pinned.chat.sessionId, 'a')
+  const following = new ChatTarget(h.deps, A, 'wsA')
+  following.focusChanged(focus('wsB'))
+  following.tabShown('b-tab')
+  await h.advance(FOCUS_DEBOUNCE_MS)
+  assert.equal(following.chat.sessionId, 'b')
+  assert.deepEqual(h.lookups, ['wsB'])
+})

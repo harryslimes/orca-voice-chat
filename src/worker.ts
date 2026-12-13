@@ -17,10 +17,12 @@ import { createAec3, createAudioBackend, type Aec3Canceller, type AudioBackend }
 import { formatServerTest, formatServerTestError, serverSetupError } from './server'
 import { TurnDiagnostics } from './diagnostics'
 import { AecDump, dumpWanted } from './aecdump'
+import { ActiveTabReader } from './activetab'
 import { lastReplySpeech, speechPieces } from './replay'
 import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
 
 const RATE = 24000
+const TAB_POLL_MS = 1000
 const STATUS_ID = 'voice'
 const POLL_MS = 700
 const REPLY_TIMEOUT_MS = 15 * 60 * 1000
@@ -419,12 +421,19 @@ async function orcaJson<T>(cli: string, args: string[], timeoutMs?: number): Pro
 // Shared by every session, so a paired server's workspace is only searched for once.
 const hostCache = new Map<string, { envArgs: string[]; path?: string }>()
 
+// Shared, like the host cache: one read-only handle on Orca's profile for the whole worker.
+let tabs: ActiveTabReader | null = null
+function activeTabs(): ActiveTabReader {
+  return (tabs ??= new ActiveTabReader(undefined, (m) => orca.log(m)))
+}
+
 function locator(cli: string): ChatLocator {
   return new ChatLocator(
     {
       listWorkspaces: async () => (await orca.host.call('workspace.list', {})).workspaces,
       cli: (args, timeoutMs) => orcaJson(cli, args, timeoutMs),
-      log: (m) => orca.log(m)
+      log: (m) => orca.log(m),
+      activeChat: (ws) => activeTabs().chatIn(ws)
     },
     hostCache
   )
@@ -521,6 +530,8 @@ class VoiceSession {
   private diag = new TurnDiagnostics()
   private diagTimer: ReturnType<typeof setInterval> | null = null
   private dump: AecDump | null = null
+  // Orca sends no event when another tab comes to the front: look once a second.
+  private tabTimer: ReturnType<typeof setInterval> | null = null
   private reply: ReplyTracker | null = null
   // The server's full transcript per turn, recorded the moment it arrives (before the slow send).
   private heard = new Map<string, string>()
@@ -656,6 +667,13 @@ class VoiceSession {
     orca.log(
       `voice on: chat ${chat.sessionId} (${chat.title}) mode=${this.target.mode} mic=${input ?? 'default'} out=${output ?? 'default'} aec=${this.aec ? 'on' : systemEchoCancel?.direction === 'mic' ? 'system' : 'off'}`
     )
+    this.target.focusChanged({ workspaceId: ctx.workspaceId, displayName: ctx.displayName })
+    orca.log(`active chat tab in ${ctx.displayName}: ${activeTabs().chatIn(ctx.workspaceId) ?? 'unknown (newest chat is used)'}`)
+    this.tabTimer = setInterval(() => {
+      const t = this.target
+      const ws = t?.focusedWorkspace()
+      if (t && ws && t.mode === 'follow') t.tabShown(activeTabs().chatIn(ws))
+    }, TAB_POLL_MS)
     this.checkDump()
     this.diagTimer = setInterval(() => {
       orca.log(this.diag.line(this.aec?.stats() ?? null))
@@ -901,6 +919,8 @@ class VoiceSession {
     }
     this.diagTimer = null
     this.target?.dispose()
+    if (this.tabTimer) clearInterval(this.tabTimer)
+    this.tabTimer = null
     this.endDump()
     if (this.replayTimer) clearTimeout(this.replayTimer)
     this.reply?.stop()

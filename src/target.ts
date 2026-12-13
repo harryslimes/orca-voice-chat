@@ -54,6 +54,8 @@ export type LocatorDeps = {
   listWorkspaces(): Promise<WorkspaceRow[]>
   cli<T>(args: string[], timeoutMs?: number): Promise<T>
   log(message: string): void
+  // The chat tab in front in a workspace, when known: it wins over the most recently active chat.
+  activeChat?(workspaceId: string): string | null
 }
 
 type HostEntry = { envArgs: string[]; path?: string }
@@ -181,7 +183,8 @@ export class ChatLocator {
           (a.worktreeId === ctx.workspaceId || (path !== undefined && !!a.worktreeId?.endsWith(`::${path}`)))
       )
       .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
-    const c = chats[0]
+    const shown = this.deps.activeChat?.(ctx.workspaceId)
+    const c = chats.find((a) => a.orcaSessionId === shown) ?? chats[0]
     return c ? { sessionId: c.orcaSessionId as string, title: c.title || ctx.displayName, envArgs: host.envArgs, agent: c.agent } : null
   }
 }
@@ -230,6 +233,7 @@ export class ChatTarget {
   // Switching back to it needs no announcement.
   private lastKnown: string
   private sentTo = new Map<string, Chat>()
+  private lastTab: string | null = null
   // Unstarted chats by placeholder id: being started, then the chat that was started.
   private starting = new Map<string, Promise<Chat>>()
   private started = new Map<string, Chat>()
@@ -260,6 +264,10 @@ export class ChatTarget {
     if (this.announceTimer) this.deps.clearTimer(this.announceTimer)
     this.timer = this.announceTimer = null
     this.releaseWaiters()
+  }
+
+  focusedWorkspace(): string | null {
+    return this.focused?.workspaceId ?? null
   }
 
   // Focus moved (or its terminals changed). Debounced: flicking through workspaces on the way to
@@ -301,19 +309,30 @@ export class ChatTarget {
     return new Promise((resolve) => this.waiters.push(resolve))
   }
 
-  private async settle(ctx: { workspaceId: string; displayName: string }): Promise<void> {
+  // The chat tab in front in the focused workspace (polled; Orca sends no event for it). Another
+  // chat's tab coming to the front retargets like a focus change. A tab already looked up isn't
+  // looked up again each poll, even when it led nowhere (a chat the CLI doesn't list).
+  tabShown(sessionId: string | null): void {
+    if (!sessionId || this.disposed || this.mode === 'pinned' || !this.focused || this.unsettled()) return
+    if (this.focused.workspaceId !== this.workspaceId) return // a workspace switch is under way
+    if (sessionId === this.chat.sessionId || sessionId === this.lastTab) return
+    this.lastTab = sessionId
+    void this.settle(this.focused, true)
+  }
+
+  private async settle(ctx: { workspaceId: string; displayName: string }, sameWorkspace = false): Promise<void> {
     this.lookups++
     try {
-      await this.settleInner(ctx)
+      await this.settleInner(ctx, sameWorkspace)
     } finally {
       this.lookups--
       this.releaseWaiters()
     }
   }
 
-  private async settleInner(ctx: { workspaceId: string; displayName: string }): Promise<void> {
+  private async settleInner(ctx: { workspaceId: string; displayName: string }, sameWorkspace = false): Promise<void> {
     const seq = ++this.seq
-    if (ctx.workspaceId === this.workspaceId) {
+    if (ctx.workspaceId === this.workspaceId && !sameWorkspace) {
       // Back where the target already is: a re-lookup could hop to a sibling chat that merely
       // updated more recently, which is not a focus change.
       if (this.notice !== this.ownNotice()) {

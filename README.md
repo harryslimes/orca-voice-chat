@@ -5,7 +5,11 @@ writes the answers; a voice server does the listening and speaking.
 
 - **Ctrl+Shift+Space** switches voice mode on and off (with push to talk: talk, then press again to send).
   Ctrl+Alt+V also switches it on and off.
-- Voice mode talks to the most recently active chat in the focused workspace; the status bar shows which.
+- Voice mode talks to the chat tab in front in the focused workspace (or, when that can't be told, its most
+  recently active chat); the status bar shows which. Orca gives plugins no event for tab switches, so the plugin
+  reads the desktop app's saved active tab from its profile database (read-only, once a second); switching tabs
+  retargets like switching workspaces, and a reply still coming from the tab you left is dropped. This is Orca's
+  private storage: if it can't be read, voice falls back to the most recently active chat.
   It follows focus: the moment you leave a workspace its chat stops being the target, and about 0.4 s
   after you settle on another, the target moves to that workspace's newest chat. A sentence you start
   while focus is still settling waits for it and goes to the settled chat. A sentence goes to the chat
