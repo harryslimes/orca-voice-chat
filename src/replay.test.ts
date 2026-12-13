@@ -1,37 +1,22 @@
 import { assert, test } from 'orca/testing'
-import { ReplyRecorder } from './replay'
+import { lastReplySpeech, speechPieces } from './replay'
 
-const pcm = (n: number, v = 1) => Buffer.alloc(n, v)
-
-test('the last reply is kept whole once its response ends, and replaces the one before', () => {
-  const r = new ReplyRecorder()
-  assert.equal(r.latest(), null)
-  r.add(pcm(4, 1))
-  r.add(pcm(2, 2))
-  assert.equal(r.latest(), null, 'not until the response is done')
-  r.done()
-  assert.deepEqual([...(r.latest() ?? [])], [1, 1, 1, 1, 2, 2])
-  r.add(pcm(2, 3))
-  r.done()
-  assert.deepEqual([...(r.latest() ?? [])], [3, 3])
+test('replay says the spoken part of the newest assistant message, even one never spoken', () => {
+  const entries = [
+    { kind: 'message', role: 'user', text: 'hi' },
+    { kind: 'message', role: 'assistant', text: 'An older reply.' },
+    { kind: 'message', role: 'user', text: 'and then?' },
+    { kind: 'tool', role: null, text: 'ran tests' },
+    { kind: 'message', role: 'assistant', text: 'All **done**, the tests pass.\n\n---\n\n- `src/a.ts`: changed\n' },
+    { kind: 'tool', role: null, text: 'more' }
+  ]
+  assert.equal(lastReplySpeech(entries), 'All done, the tests pass.')
+  assert.equal(lastReplySpeech([{ kind: 'message', role: 'user', text: 'hi' }]), '')
 })
 
-test('a response with no audio, or a discarded one, leaves the previous reply', () => {
-  const r = new ReplyRecorder()
-  r.add(pcm(2, 7))
-  r.done()
-  r.done()
-  r.add(pcm(2, 9))
-  r.discard()
-  r.done()
-  assert.deepEqual([...(r.latest() ?? [])], [7, 7])
-})
-
-test('a very long reply keeps only its start', () => {
-  const r = new ReplyRecorder(5)
-  r.add(pcm(3, 1))
-  r.add(pcm(3, 2))
-  r.add(pcm(3, 3))
-  r.done()
-  assert.deepEqual([...(r.latest() ?? [])], [1, 1, 1, 2, 2])
+test('long speech is cut at sentence ends into pieces to synthesise in turn', () => {
+  const text = 'One two three. Four five six! Seven eight nine? Ten'
+  assert.deepEqual(speechPieces(text, 20), ['One two three.', 'Four five six!', 'Seven eight nine?', 'Ten'])
+  assert.deepEqual(speechPieces(text, 1000), [text])
+  assert.deepEqual(speechPieces(''), [])
 })

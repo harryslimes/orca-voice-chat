@@ -16,7 +16,7 @@ import { parseSttModels, sttErrorNotice, sttModelInUse } from './stt'
 import { createAec3, createAudioBackend, type Aec3Canceller, type AudioBackend } from './audio'
 import { formatServerTest, formatServerTestError, serverSetupError } from './server'
 import { TurnDiagnostics } from './diagnostics'
-import { ReplyRecorder } from './replay'
+import { lastReplySpeech, speechPieces } from './replay'
 import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
 
 const RATE = 24000
@@ -111,7 +111,7 @@ export default function activate(api: OrcaWorkerApi): void {
   })
   orca.panels.handle('voice.toggle', async () => toggle())
   orca.panels.handle('voice.state', async () => voiceState())
-  orca.panels.handle('voice.replay', async () => ({ message: session ? session.replay() : 'Voice is off' }))
+  orca.panels.handle('voice.replay', async () => ({ message: session ? await session.replay() : 'Voice is off' }))
   orca.panels.handle('voices.list', async () => {
     const current = await setting('voice', DEFAULT_VOICE)
     if (!(await setting('serverUrl', DEFAULT_SERVER))) return { voices: [], backends: [], current }
@@ -230,6 +230,18 @@ class AckCache {
 
 const acks = new AckCache()
 
+// Speech for any text, not cached: what replay says.
+async function synthesize(server: string, voice: string, text: string): Promise<Buffer> {
+  const res = await fetch(speechUrl(server), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model: 'tts', ...(voice ? { voice } : {}), input: text, response_format: 'pcm' }),
+    signal: AbortSignal.timeout(60000)
+  })
+  if (!res.ok) throw new Error(`speech: HTTP ${res.status}`)
+  return Buffer.from(await res.arrayBuffer())
+}
+
 export function voicesUrl(realtime: string): string {
   const u = new URL(realtime)
   u.protocol = u.protocol === 'ws:' ? 'http:' : 'https:'
@@ -259,7 +271,7 @@ function voiceState(): VoiceState & { aec: boolean; mode: TargetMode; notice: st
     notice: session?.target?.notice ?? '',
     stt: session?.sttInUse ?? '',
     sttNotice: session?.sttNotice ?? '',
-    canReplay: session?.canReplay() ?? false,
+    canReplay: !!session?.chat && !session.chat.start,
     replaying: session?.replaying() ?? false
   }
 }
@@ -523,12 +535,13 @@ class VoiceSession {
   private responding = false
   // A dropped reply's speech is still arriving; it isn't played (see dropStrayReply).
   private muted = false
-  // The last reply's speech, for the panel's Replay button.
-  private recorder = new ReplyRecorder()
   // While a replay plays the mic isn't sent: the server isn't speaking, so it would take the
   // replay's leftover echo for the user talking.
   private replayUntil = 0
   private replayTimer: ReturnType<typeof setTimeout> | null = null
+  // Bumped to cancel a replay still fetching its speech.
+  private replaySeq = 0
+  private replayBusy = false
   private lastStatus: Status = 'connecting'
   private lastDetail = ''
   private partial = new Map<string, string>()
@@ -680,40 +693,63 @@ class VoiceSession {
     this.replyDone(r.itemId)
     // Speech the server already made for it is still on its way: drop it until that response ends.
     if (this.responding) this.muted = true
-    this.recorder.discard()
     this.audio?.flush()
     this.status('listening')
   }
 
-  canReplay(): boolean {
-    return this.recorder.latest() !== null
-  }
-
   replaying(): boolean {
-    return this.replayUntil > Date.now()
+    return this.replayBusy || this.replayUntil > Date.now()
   }
 
-  // Plays the last reply again, from the start; pressed again while it plays, stops it.
-  replay(): string {
+  // Says the target chat's last reply again: the spoken part of its newest message, synthesised
+  // from the text, so a reply that was never spoken can be heard too. Pressed again, it stops.
+  async replay(): Promise<string> {
     if (this.replaying()) {
       this.endReplay()
       return 'Replay stopped'
     }
-    const pcm = this.recorder.latest()
-    if (!pcm || !this.audio) return 'No reply to replay yet'
-    this.reply?.stop()
-    this.audio.flush()
-    this.audio.play(pcm)
-    const ms = (pcm.length / 2 / RATE) * 1000 + 300
-    this.replayUntil = Date.now() + ms
-    if (this.replayTimer) clearTimeout(this.replayTimer)
-    this.replayTimer = setTimeout(() => this.endReplay(false), ms)
-    this.status('speaking', 'Replaying the last reply')
+    const chat = this.target?.chat
+    if (!chat || chat.start) return 'No reply to replay yet'
+    const seq = ++this.replaySeq
+    this.replayBusy = true
+    this.status('thinking', `Replaying the last reply from ${chat.title}`)
     postState()
-    return 'Replaying the last reply'
+    try {
+      const r = await orcaJson<{ entries: ReadEntry[] }>(this.cli, ['agent', 'read', '--id', chat.sessionId, '--limit', '40', ...chat.envArgs])
+      const pieces = speechPieces(lastReplySpeech(r.entries ?? []))
+      if (!pieces.length) {
+        this.endReplay()
+        return 'No reply to replay yet'
+      }
+      this.reply?.stop()
+      this.audio?.flush()
+      // The next piece is synthesised while this one plays.
+      let next = synthesize(this.server, this.voice, pieces[0])
+      for (let i = 0; i < pieces.length; i++) {
+        const pcm = await next
+        if (seq !== this.replaySeq || this.stopped) return 'Replay stopped'
+        if (i + 1 < pieces.length) next = synthesize(this.server, this.voice, pieces[i + 1])
+        this.audio?.play(pcm)
+        if (i === 0) this.status('speaking', 'Replaying the last reply')
+        const ms = (pcm.length / 2 / RATE) * 1000
+        this.replayUntil = Math.max(this.replayUntil, Date.now()) + ms
+      }
+      this.replayBusy = false
+      const left = this.replayUntil - Date.now() + 300
+      this.replayUntil += 300
+      if (this.replayTimer) clearTimeout(this.replayTimer)
+      this.replayTimer = setTimeout(() => this.endReplay(false), Math.max(0, left))
+      return 'Replaying the last reply'
+    } catch (err) {
+      orca.log(`replay failed: ${String(err)}`)
+      if (seq === this.replaySeq) this.endReplay(false)
+      return "Couldn't replay the last reply"
+    }
   }
 
   private endReplay(flush = true): void {
+    this.replaySeq++
+    this.replayBusy = false
     if (this.replayTimer) clearTimeout(this.replayTimer)
     this.replayTimer = null
     this.replayUntil = 0
@@ -1118,14 +1154,10 @@ class VoiceSession {
         if (ev.delta && !this.muted) {
           const pcm = Buffer.from(String(ev.delta), 'base64')
           if (this.replaying()) this.endReplay()
-          this.recorder.add(pcm)
           this.audio?.play(pcm)
         }
         break
       case 'response.done':
-        if (this.muted) this.recorder.discard()
-        else this.recorder.done()
-        postState()
         this.responding = false
         this.muted = false
         if (!this.reply || this.reply.cancelled) this.status('listening')

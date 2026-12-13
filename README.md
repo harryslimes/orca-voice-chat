@@ -26,8 +26,9 @@ writes the answers; a voice server does the listening and speaking.
 - A short acknowledgement plays as soon as you finish ("On it", "Good question, one sec", …), picked to fit a
   question, a request or a closing remark. Phrases are editable and recorded once per voice, then cached in
   `~/.cache/orca-voice-chat`.
-- **Replay last reply** in the panel plays the last reply's speech again (the audio as it came, cut off or
-  not); press it again to stop. The mic isn't sent while it plays, so its echo can't start a turn.
+- **Replay last reply** in the panel says the target chat's newest reply aloud, from its text (the part above
+  `---`), so a reply that was never spoken can be heard too; press it again to stop. It is synthesised a few
+  sentences at a time through `/v1/audio/speech`. The mic isn't sent while it plays, so its echo can't start a turn.
 - The **Voice** sidebar panel: start/stop, patience, push to talk, voice model then voice and the speech-to-text model (all applied live; the lists reload when the server URL changes), and
   what the server heard, live as you speak.
 
