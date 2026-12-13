@@ -282,7 +282,7 @@ export function sttModelsUrl(realtime: string): string {
   return u.toString()
 }
 
-function postPanel(event: 'voice.heard' | 'voice.hearing' | 'voice.heard.dropped', payload: any): void {
+function postPanel(event: 'voice.heard' | 'voice.hearing' | 'voice.heard.dropped' | 'voice.heard.sent', payload: any): void {
   void Promise.resolve(orca.panels.post(event, payload)).catch(() => undefined)
 }
 
@@ -290,6 +290,7 @@ function voiceState(): VoiceState & { aec: boolean; mode: TargetMode; notice: st
   return {
     on: session !== null,
     chat: session?.chat?.title ?? '',
+    chatId: session?.chat?.sessionId ?? '',
     aec: session?.aecOn() ?? false,
     mode: session?.target?.mode ?? 'follow',
     notice: session?.target?.notice ?? '',
@@ -1315,7 +1316,7 @@ class VoiceSession {
         }
         // The final text replaces the live line for this turn.
         postPanel('voice.heard', { itemId: key, text: verdict.text || transcript, final: true, at: Date.now() })
-        void this.onUserTurn(id, transcript, verdict)
+        void this.onUserTurn(id, transcript, verdict, key)
         break
       }
       case 'response.output_audio.delta':
@@ -1417,7 +1418,8 @@ class VoiceSession {
     return verdict
   }
 
-  private async onUserTurn(itemId: string, transcript: string, verdict: Verdict & { keep: true }): Promise<void> {
+  // `shownAs`: the id the panel's Heard line has for this turn.
+  private async onUserTurn(itemId: string, transcript: string, verdict: Verdict & { keep: true }, shownAs = itemId): Promise<void> {
     const full = transcript.trim()
     if (!full || !this.target) return
     this.heard.set(itemId, full)
@@ -1469,6 +1471,7 @@ class VoiceSession {
       return
     }
     if (this.stopped) return
+    postPanel('voice.heard.sent', { itemId: shownAs, chatId: chat.sessionId, chat: chat.title })
     this.status('thinking')
     const tracker = new ReplyTracker(this, itemId, text, chat)
     this.reply = tracker

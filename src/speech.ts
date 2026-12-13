@@ -30,6 +30,8 @@ export function shapeForSpeech(markdown: string): string {
       const last = p.replace(/\/$/, '').replace(/:\d+$/, '').split('/').pop() ?? ''
       return last
     })
+    // An ellipsis reads as a long pause (or, standing in for a name, as nothing at all).
+    .replace(/\s*(?:…|\.{3,})\s*/g, ' ')
     .replace(/\*\*|__|~~/g, '')
     .replace(/(^|\s)[*_](\S[^*_]*\S|\S)[*_](?=\s|[.,;:!?]|$)/g, '$1$2')
     .replace(/[ \t]+/g, ' ')

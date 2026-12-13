@@ -6,6 +6,8 @@ export type VoiceInfo = { id: string; backend: string; description: string }
 export type VoiceState = {
   on: boolean
   chat: string
+  // The target chat's session id: tells a switch to another chat from a rename.
+  chatId?: string
   aec?: boolean
   mode?: 'follow' | 'pinned'
   notice?: string
@@ -48,5 +50,7 @@ declare module 'orca' {
     'voice.hearing': { speaking: boolean }
     // A live line that never became a turn (the server dropped it as echo or noise).
     'voice.heard.dropped': { itemId: string }
+    // The turn went to this chat.
+    'voice.heard.sent': { itemId: string; chatId: string; chat: string }
   }
 }
