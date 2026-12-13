@@ -80,35 +80,27 @@ test('the speech-to-text picker offers the default, marks unavailable models, an
   p.unmount()
 })
 
-test('with no server URL the panel shows the setup card instead of the pickers, and saves what is typed', async () => {
-  let tested = 0
-  const unset = { ...requests, 'server.test': () => (tested++, { ok: true, message: 'Connected, 3 voices' }) }
-  const host = mockHost({ capabilities: ['settings:own'], requests: unset as never, settings: { serverUrl: '' } })
+test('with no servers listed the panel says to add one in the plugin settings', async () => {
+  const host = mockHost({ capabilities: ['settings:own'], requests: requests as never, settings: { serverUrl: '', servers: '' } })
   const p = await mount(panel, { host })
   await p.settled()
   assert.deepEqual(p.errors, [])
   const tree = JSON.stringify(p.tree())
-  assert.ok(tree.includes('Set up the voice server') && tree.includes('Test connection'), tree.slice(0, 2000))
-  assert.ok(!tree.includes('Speech-to-text model') && !tree.includes('Voice model'), tree.slice(0, 2000))
-  await p.type({ label: 'Voice server URL' }, 'not a url')
-  await p.press({ type: 'Button', text: 'Test connection' })
-  assert.equal(host.data().settings.serverUrl, '')
-  assert.ok(JSON.stringify(p.tree()).includes('not a URL'))
-  await p.type({ label: 'Voice server URL' }, 'wss://voice.example:8770/v1/realtime', { replace: true })
-  await p.press({ type: 'Button', text: 'Test connection' })
-  assert.equal(host.data().settings.serverUrl, 'wss://voice.example:8770/v1/realtime')
-  assert.equal(tested, 1)
-  assert.ok(JSON.stringify(p.tree()).includes('Connected, 3 voices'))
+  assert.ok(tree.includes('Add at least one voice server in the plugin settings (Voice servers)'), tree.slice(0, 2000))
+  assert.ok(!tree.includes('Speech-to-text model') && !tree.includes('Voice model') && !tree.includes('wss://'), tree.slice(0, 2000))
   p.unmount()
 })
 
-test('with a server URL the pickers show and a Test link is offered', async () => {
+test('a server set before there was a list still works, shown by its host, never as a URL', async () => {
   const host = mockHost({ capabilities: ['settings:own'], requests: requests as never, settings: CONFIGURED })
   const p = await mount(panel, { host })
   await p.settled()
   const tree = JSON.stringify(p.tree())
-  assert.ok(tree.includes('Voice model') && !tree.includes('Set up the voice server'), tree.slice(0, 2000))
-  assert.ok(tree.includes('wss://voice.example:8770/v1/realtime'))
+  assert.ok(tree.includes('Voice model') && !tree.includes('Add at least one voice server'), tree.slice(0, 2000))
+  assert.equal(p.find({ type: 'Collapsible', label: 'Server' })?.props.description, undefined, 'hidden until Settings opens')
+  await p.toggle({ type: 'Collapsible', label: 'Settings' })
+  assert.equal(p.find({ type: 'Collapsible', label: 'Server' })?.props.description, 'voice.example:8770')
+  await p.toggle({ type: 'Collapsible', label: 'Settings' })
   p.unmount()
 })
 
@@ -208,21 +200,23 @@ test('stopping shows no message; a failed start says why; the header is only the
   p.unmount()
 })
 
-test('the Server section switches between the listed servers and offers to list the current one', async () => {
+test('the Server section is a picker over the listed servers, with no URL field', async () => {
   let tests = 0
   const withTest = { ...requests, 'server.test': () => (tests++, { ok: true, message: 'Connected, 3 voices' }) }
   const host = mockHost({
     capabilities: ['settings:own'],
     requests: withTest as never,
-    settings: { serverUrl: 'wss://other.example/v1/realtime', servers: 'Mac = wss://mac.example/v1/realtime\nGB10 = wss://gb10.example/v1/realtime' }
+    settings: { serverUrl: '', servers: 'Mac = wss://mac.example/v1/realtime\nGB10 = wss://gb10.example/v1/realtime' }
   })
   const p = await mount(panel, { host })
   await p.settled()
   await p.toggle({ type: 'Collapsible', label: 'Settings' })
   await p.toggle({ type: 'Collapsible', label: 'Server' })
-  const tree = JSON.stringify(p.tree())
-  assert.ok(tree.includes('other.example (not in the list)') && tree.includes('Add to list'), tree.slice(0, 3000))
-  await p.select({ label: 'Server' }, 'wss://gb10.example/v1/realtime')
+  const picker = p.find({ label: 'Server', type: 'Select' })
+  assert.equal(picker?.props.value, 'wss://mac.example/v1/realtime', 'nothing picked yet: the first listed')
+  assert.equal(p.find({ type: 'Input' }), null)
+  assert.ok(!JSON.stringify(p.tree()).includes('Add to list'))
+  await p.select({ label: 'Server', type: 'Select' }, 'wss://gb10.example/v1/realtime')
   assert.equal(host.data().settings.serverUrl, 'wss://gb10.example/v1/realtime')
   assert.equal(tests, 1, 'switching tests the new server')
   await p.toggle({ type: 'Collapsible', label: 'Server' })

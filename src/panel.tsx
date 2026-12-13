@@ -1,9 +1,9 @@
 // Pick the voice: first the TTS model (the server's backend), then a voice it offers.
-import { Box, Button, Callout, Card, Collapsible, Input, Row, Select, Separator, Switch, Text, atom, h, plugin, read, set, settings, type PanelContext } from 'orca'
-import { parseServerUrl } from './server'
+import { Box, Button, Callout, Collapsible, Row, Select, Separator, Switch, Text, atom, h, plugin, read, set, settings, type PanelContext } from 'orca'
+import { SETUP_MESSAGE } from './server'
 import type { BackendInfo, Device, SttModel, VoiceInfo, VoiceState } from './protocol'
 import { pickerValue } from './device-picker'
-import { parseServerList, withServer, type ServerEntry } from './servers'
+import { activeServer, parseServerList, type ServerEntry } from './servers'
 
 const voices = atom<VoiceInfo[]>([])
 const backendInfo = atom<BackendInfo[]>([])
@@ -38,12 +38,10 @@ const lastFinal = atom<Heard | null>(null)
 const speaking = atom(false)
 // The saved serverUrl ('' until the user sets one) and what they have typed but not saved yet.
 const serverUrl = atom('')
-const serverDraft = atom('')
 const serverResult = atom<{ ok: boolean; message: string } | null>(null)
 const startError = atom('')
 // The settings section: closed by default, so the panel shows what's in use day to day.
 const settingsOpen = atom(false)
-const serversText = atom('')
 const serverList = atom<ServerEntry[]>([])
 const voiceOpen = atom(false)
 const audioOpen = atom(false)
@@ -126,19 +124,19 @@ async function chooseStt(picked: string): Promise<void> {
 }
 
 function applyServerUrl(v: unknown): void {
-  const url = typeof v === 'string' ? v : ''
-  set(serverUrl, url)
-  set(serverDraft, url)
+  set(serverUrl, typeof v === 'string' ? v : '')
 }
 
-// Saves what was typed (if it is a usable URL), then tests the saved server.
-async function testServer(save: boolean): Promise<void> {
-  if (save) {
-    const parsed = parseServerUrl(read(serverDraft))
-    if ('error' in parsed) return set(serverResult, { ok: false, message: parsed.error })
-    set(serverUrl, parsed.url)
-    await settings.set('serverUrl', parsed.url)
-  }
+// The server in use: the one picked, while it's in the list, else the first listed.
+const active = () => activeServer(read(serverUrl), read(serverList))
+
+async function pickServer(url: string): Promise<void> {
+  set(serverUrl, url)
+  await settings.set('serverUrl', url)
+  await testServer()
+}
+
+async function testServer(): Promise<void> {
   set(serverResult, { ok: true, message: 'Testing…' })
   try {
     set(serverResult, await plugin.request('server.test', {}))
@@ -170,7 +168,7 @@ export function setup(ctx: PanelContext): void {
   loadDevices()
   const str = (v: unknown) => (typeof v === 'string' ? v : '')
   const bool = (v: unknown) => v !== false
-  const applyServers = (v: unknown) => (set(serversText, str(v)), set(serverList, parseServerList(str(v))))
+  const applyServers = (v: unknown) => set(serverList, parseServerList(str(v)))
   void settings.get('servers').then(applyServers)
   void settings.get('acknowledge').then((v) => set(ackOn, bool(v)))
   void settings.get('echoCancellation').then((v) => set(echoSetting, bool(v)))
@@ -248,10 +246,13 @@ function sttOptions() {
 }
 
 function serverSummary(): string {
+  const url = active()
+  const named = read(serverList).find((e) => e.url === url)
+  if (named) return named.name
   try {
-    return new URL(read(serverUrl)).host
+    return new URL(url).host
   } catch {
-    return read(serverUrl)
+    return url
   }
 }
 
@@ -268,7 +269,7 @@ export default function Panel() {
   const inBackend = all.filter((v) => v.backend === b)
   const cur = read(current)
   const isOn = read(on)
-  const configured = !!read(serverUrl)
+  const configured = !!active()
   return (
     <Box direction="column" gap="md" padding="md">
       {/* Who voice talks to, and the controls. */}
@@ -321,24 +322,7 @@ export default function Panel() {
         </Text>
       </Box>
 
-      {!configured ? (
-        <Card title="Set up the voice server" description="Voice needs a voice server (the voice-harness project). Enter its realtime URL, for example wss://voice.example:8770/v1/realtime.">
-          <Box direction="column" gap="sm">
-            <Input
-              label="Voice server URL"
-              value={read(serverDraft)}
-              placeholder="wss://voice.example:8770/v1/realtime"
-              onChange={(v) => set(serverDraft, v)}
-              onSubmit={() => void testServer(true)}
-            />
-            <Button icon="check" tone="accent" onPress={() => testServer(true)}>
-              Test connection
-            </Button>
-            {result()}
-            {read(startError) ? <Text tone="danger" size="sm">{read(startError)}</Text> : null}
-          </Box>
-        </Card>
-      ) : null}
+      {!configured ? <Callout tone="danger">{SETUP_MESSAGE}</Callout> : null}
       {read(error) ? <Text tone="danger" size="sm">{read(error)}</Text> : null}
 
       {/* Settings: the same ones as Orca's plugin settings, here because they change mid-conversation
@@ -448,36 +432,19 @@ export default function Panel() {
                   {read(serverList).length ? (
                     <Select
                       label="Server"
-                      value={read(serverUrl)}
-                      options={[
-                        ...read(serverList).map((e) => ({ value: e.url, label: e.name })),
-                        ...(read(serverList).some((e) => e.url === read(serverUrl))
-                          ? []
-                          : [{ value: read(serverUrl), label: `${serverSummary()} (not in the list)` }])
-                      ]}
-                      onChange={(url) => {
-                        set(serverDraft, url)
-                        void testServer(true)
-                      }}
+                      value={active()}
+                      options={read(serverList).map((e) => ({ value: e.url, label: e.name }))}
+                      onChange={(url) => void pickServer(url)}
                     />
-                  ) : null}
-                  <Input
-                    label={read(serverList).length ? 'URL' : 'Voice server URL'}
-                    value={read(serverDraft)}
-                    onChange={(v) => set(serverDraft, v)}
-                    onSubmit={() => void testServer(true)}
-                  />
+                  ) : (
+                    <Text size="sm">{`Using ${serverSummary()}. List servers in the plugin settings (Voice servers) to pick between them here.`}</Text>
+                  )}
                   <Row gap="sm">
-                    <Button size="sm" onPress={() => testServer(read(serverDraft) !== read(serverUrl))}>
-                      {read(serverDraft) !== read(serverUrl) ? 'Save and test' : 'Test'}
+                    <Button size="sm" onPress={() => testServer()}>
+                      Test
                     </Button>
-                    {!read(serverList).some((e) => e.url === read(serverUrl)) ? (
-                      <Button size="sm" variant="ghost" icon="add" onPress={() => void settings.set('servers', withServer(read(serversText), read(serverUrl)))}>
-                        Add to list
-                      </Button>
-                    ) : null}
                   </Row>
-                  <Text muted size="xs">Edit the list in the plugin settings (Voice servers): one URL per line, or name = URL.</Text>
+                  <Text muted size="xs">Servers are listed in the plugin settings (Voice servers).</Text>
                   {result()}
                 </Box>
               </Collapsible>

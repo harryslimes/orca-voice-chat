@@ -2,7 +2,7 @@
 // accept a typed URL, and how to word the result of a connection test.
 
 // Shown by the panel and in the notification when voice is switched on with no server set.
-export const SETUP_MESSAGE = 'Set the voice server URL in the plugin settings (Voice server)'
+export const SETUP_MESSAGE = 'Add at least one voice server in the plugin settings (Voice servers)'
 
 export function serverSetupError(server: string): string | null {
   return server.trim() ? null : SETUP_MESSAGE

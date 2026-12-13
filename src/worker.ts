@@ -18,6 +18,7 @@ import { formatServerTest, formatServerTestError, serverSetupError } from './ser
 import { TurnDiagnostics } from './diagnostics'
 import { judgeTurn, normalise, peakDbfs, phantomReason, SpeechClock, type Prior, type Segment, type Verdict } from './turnfilter'
 import { AecDump, dumpWanted } from './aecdump'
+import { activeServer, parseServerList } from './servers'
 import { ActiveTabReader } from './activetab'
 import { describeDevices, listDevices } from './devices'
 import { lastReplySpeech, speechPieces } from './replay'
@@ -84,6 +85,11 @@ const DIDNT_CATCH = "Sorry, I didn't catch that."
 const INTERRUPT_GRACE_MS = 6000
 // No default: a newcomer's server is their own, and the panel walks them through setting it.
 const DEFAULT_SERVER = ''
+
+// The server voice uses: the one picked in the panel from the Voice servers list (see servers.ts).
+async function serverInUse(): Promise<string> {
+  return activeServer(await setting('serverUrl', DEFAULT_SERVER), parseServerList(await setting('servers', '')))
+}
 // Sent once per chat, in front of the first thing said to it, so the agent knows how its replies
 // are used. Visible in the chat; kept short.
 // Goes after the first thing said to a chat, not before: Orca names a new chat (and its tab) from
@@ -113,8 +119,8 @@ export default function activate(api: OrcaWorkerApi): void {
   void prepareAcksFromSettings()
   // Patience and turn taking apply live to an open session.
   orca.settings.onDidChange(({ key }) => {
-    if (key === 'voice' || key.startsWith('ack') || key === 'acknowledge' || key === 'serverUrl') void prepareAcksFromSettings()
-    if (session && key === 'serverUrl') void setting('serverUrl', DEFAULT_SERVER).then((u) => session?.switchServer(u))
+    if (key === 'voice' || key.startsWith('ack') || key === 'acknowledge' || key === 'serverUrl' || key === 'servers') void prepareAcksFromSettings()
+    if (session && (key === 'serverUrl' || key === 'servers')) void serverInUse().then((u) => session?.switchServer(u))
     if (session && (key === 'patience' || key === 'turnTaking')) void session.applyTurnSettings()
     if (session && (key === 'acknowledge' || key.startsWith('ack'))) void session.loadAcks()
     if (session && key === 'sttModel') void setting('sttModel', '').then((m) => session?.applySttModel(m))
@@ -132,9 +138,9 @@ export default function activate(api: OrcaWorkerApi): void {
   orca.panels.handle('voice.replay', async () => ({ message: session ? await session.replay() : 'Voice is off' }))
   orca.panels.handle('voices.list', async () => {
     const current = await setting('voice', DEFAULT_VOICE)
-    if (!(await setting('serverUrl', DEFAULT_SERVER))) return { voices: [], backends: [], current }
+    if (!(await serverInUse())) return { voices: [], backends: [], current }
     try {
-      const res = await fetch(voicesUrl(await setting('serverUrl', DEFAULT_SERVER)), { signal: AbortSignal.timeout(8000) })
+      const res = await fetch(voicesUrl(await serverInUse()), { signal: AbortSignal.timeout(8000) })
       const body = (await res.json()) as { voices?: VoiceInfo[]; backends?: BackendInfo[] }
       return { voices: body.voices ?? [], backends: body.backends ?? [], current }
     } catch (err) {
@@ -142,7 +148,7 @@ export default function activate(api: OrcaWorkerApi): void {
     }
   })
   orca.panels.handle('server.test', async () => {
-    const server = await setting('serverUrl', DEFAULT_SERVER)
+    const server = await serverInUse()
     const missing = serverSetupError(server)
     if (missing) return { ok: false, message: missing }
     try {
@@ -154,9 +160,9 @@ export default function activate(api: OrcaWorkerApi): void {
   })
   orca.panels.handle('stt.list', async () => {
     const current = await setting('sttModel', '')
-    if (!(await setting('serverUrl', DEFAULT_SERVER))) return { models: [], default: '', current }
+    if (!(await serverInUse())) return { models: [], default: '', current }
     try {
-      const res = await fetch(sttModelsUrl(await setting('serverUrl', DEFAULT_SERVER)), { signal: AbortSignal.timeout(8000) })
+      const res = await fetch(sttModelsUrl(await serverInUse()), { signal: AbortSignal.timeout(8000) })
       // A 404 has no JSON worth reading (an older server); parse the status first.
       const body = res.ok ? await res.json().catch(() => null) : null
       return { ...parseSttModels(res.status, body), current }
@@ -180,7 +186,7 @@ async function prepareAcksFromSettings(): Promise<void> {
   if (!(await setting('acknowledge', true))) return
   const phrases: string[] = []
   for (const kind of ACK_KINDS) phrases.push(...(await ackList(kind)))
-  await acks.prepare(await setting('serverUrl', DEFAULT_SERVER), await setting('voice', DEFAULT_VOICE), phrases)
+  await acks.prepare(await serverInUse(), await setting('voice', DEFAULT_VOICE), phrases)
 }
 
 // Acknowledgement audio, recorded once per voice and phrase and kept on disk
@@ -351,7 +357,7 @@ async function toggle(): Promise<{ on: boolean; message: string }> {
     session.stop('stopped')
     return { on: false, message: 'Voice off' }
   }
-  const missing = serverSetupError(await setting('serverUrl', DEFAULT_SERVER))
+  const missing = serverSetupError(await serverInUse())
   if (missing) return { on: false, message: missing }
   try {
     const s = new VoiceSession()
@@ -647,7 +653,7 @@ class VoiceSession {
       mode,
       await announceSwitch()
     )
-    const server = await setting('serverUrl', DEFAULT_SERVER)
+    const server = await serverInUse()
     const missing = serverSetupError(server)
     if (missing) throw new Error(missing)
     const voice = await setting('voice', DEFAULT_VOICE)

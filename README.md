@@ -43,13 +43,11 @@ writes the answers; a voice server does the listening and speaking.
    realtime URL, e.g. `wss://voice.example:8770/v1/realtime`.
 2. **Install** the plugin in Orca (Settings, Plugins; or `orca plugin dev load . --approve <fingerprint>` from a
    checkout, see *Development*). It needs Linux with PipeWire, see *Requirements*.
-3. **Set the server URL.** Until you do, the **Voice** panel shows a setup card in place of the pickers: type the
-   URL and press **Test connection**, which saves it and reports "Connected, N voices" or the error. The same
-   setting is *Voice server* in the plugin settings, and the panel has a small **Test** button beside the server
-   line later. Switching voice on with no URL set does nothing but say where to set it.
-   To switch between several servers, list them in *Voice servers* (one per line, a URL or `name = URL`); the
-   panel's Server section then has a picker, and switching moves a running session to the new server without
-   stopping it.
+3. **List your servers.** In the plugin settings, *Voice servers* takes one per line: a realtime URL, or
+   `name = URL` (e.g. `Mac = wss://mac.example:8770/v1/realtime`). Until there is one, the **Voice** panel says to
+   add one. The panel's Settings → Server picks between them by name (with **Test**, which reports "Connected, N
+   voices" or the error); switching moves a running session to the new server without stopping it. The pick is
+   kept in *Voice server*; with nothing picked, or a server no longer listed, the first listed is used.
 4. **Choose devices.** On Linux, the panel's Settings section has Microphone and Speaker pickers listing what
    PipeWire has (Refresh devices after plugging something in). They set *Audio device* and *Output device*, which
    can also be typed: any part of a PipeWire name (`pactl list short sources` / `sinks`). Output device empty means

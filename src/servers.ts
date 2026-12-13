@@ -33,3 +33,10 @@ export function withServer(text: string, url: string, name = ''): string {
   const line = name ? `${name} = ${url}` : url
   return text.trim() ? `${text.trimEnd()}\n${line}` : line
 }
+
+// The server voice uses: the one picked (the serverUrl setting) while it's listed, else the first
+// listed. A picked server with no list at all (set before there was a list) still counts.
+export function activeServer(picked: string, list: ServerEntry[]): string {
+  if (list.some((e) => e.url === picked)) return picked
+  return list[0]?.url ?? picked.trim()
+}
