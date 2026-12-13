@@ -54,12 +54,12 @@
       },
       {
         "id": "voice-chat.voiceOn",
-        "title": "Voice panel: voice mode on (start talking to the chat)",
+        "title": "Voice panel: turn voice on (start talking by voice)",
         "callableByPlugins": true
       },
       {
         "id": "voice-chat.voiceOff",
-        "title": "Voice panel: voice mode off (stop voice, stop listening)",
+        "title": "Voice panel: turn voice off (stop listening)",
         "callableByPlugins": true
       },
       {
