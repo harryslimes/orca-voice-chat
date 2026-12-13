@@ -47,9 +47,11 @@ writes the answers; a voice server does the listening and speaking.
    URL and press **Test connection**, which saves it and reports "Connected, N voices" or the error. The same
    setting is *Voice server* in the plugin settings, and the panel has a small **Test** button beside the server
    line later. Switching voice on with no URL set does nothing but say where to set it.
-4. **Choose devices.** *Audio device* is part of your mic's PipeWire name (`pactl list short sources`; e.g. part
-   of a headset's name). It is also used for the speaker. Leave it empty for the system default.
-   Optionally set *Output device* (`pactl list short sinks`, e.g. `hdmi`) when the speaker is a different device.
+4. **Choose devices.** On Linux, the panel's Settings section has Microphone and Speaker pickers listing what
+   PipeWire has (Refresh devices after plugging something in). They set *Audio device* and *Output device*, which
+   can also be typed: any part of a PipeWire name (`pactl list short sources` / `sinks`). Output device empty means
+   the mic's device if it has a speaker, else the system default. A change applies at once, mid-session; the panel
+   shows the mic and speaker in use. On macOS and Windows, type a part of the device's name.
 5. **Pick a voice and a speech-to-text model** in the panel, once the lists have loaded. Both default to
    "the server's default" (empty setting: nothing is sent and the server chooses).
 6. Press **Ctrl+Shift+Space** (or Start in the panel) in a workspace. If it has no chat, the first thing you say starts one.

@@ -151,3 +151,30 @@ test('a Replay button shows once there is a reply to replay, and asks the worker
   assert.ok(p.find({ type: 'Button', text: 'Stop replay' }))
   p.unmount()
 })
+
+test('mic and speaker pickers list the devices, keep a typed name, and save the exact device', async () => {
+  const withDevices = {
+    ...requests,
+    'voice.state': () => ({ on: true, chat: 'Test chat', mic: 'Arctis 7+ Mono', speaker: 'Arctis 7+ Digital Stereo' }),
+    'devices.list': () => ({
+      inputs: [{ name: 'alsa_input.usb-Arctis.mono', description: 'Arctis 7+ Mono' }],
+      outputs: [
+        { name: 'alsa_output.hdmi', description: 'HDMI (TV)' },
+        { name: 'alsa_output.usb-Arctis.iec958', description: 'Arctis 7+ Digital Stereo' }
+      ]
+    })
+  }
+  const host = mockHost({ capabilities: ['settings:own'], requests: withDevices as never, settings: { ...CONFIGURED, deviceMatch: 'Arctis', outputMatch: '' } })
+  const p = await mount(panel, { host })
+  await p.settled()
+  assert.ok(JSON.stringify(p.tree()).includes('Mic: Arctis 7+ Mono · Speaker: Arctis 7+ Digital Stereo'))
+  await p.toggle({ type: 'Collapsible', label: 'Settings' })
+  const tree = JSON.stringify(p.tree())
+  assert.ok(tree.includes('Name containing \\"Arctis\\"'), tree.slice(0, 3000))
+  await p.select({ label: 'Speaker' }, 'alsa_output.hdmi')
+  assert.equal(host.data().settings.outputMatch, 'alsa_output.hdmi')
+  await p.select({ label: 'Speaker' }, '__none__')
+  assert.equal(host.data().settings.outputMatch, '')
+  await p.toggle({ type: 'Collapsible', label: 'Settings' })
+  p.unmount()
+})

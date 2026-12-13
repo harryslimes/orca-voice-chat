@@ -1,7 +1,8 @@
 // Pick the voice: first the TTS model (the server's backend), then a voice it offers.
 import { Box, Button, Collapsible, Input, Select, Switch, Text, atom, h, plugin, read, set, settings, type PanelContext } from 'orca'
 import { parseServerUrl } from './server'
-import type { BackendInfo, SttModel, VoiceInfo, VoiceState } from './protocol'
+import type { BackendInfo, Device, SttModel, VoiceInfo, VoiceState } from './protocol'
+import { pickerValue } from './device-picker'
 
 const voices = atom<VoiceInfo[]>([])
 const backendInfo = atom<BackendInfo[]>([])
@@ -16,6 +17,12 @@ const aec = atom(false)
 const pinned = atom(false)
 const notice = atom('')
 const canReplay = atom(false)
+const micInUse = atom('')
+const speakerInUse = atom('')
+const inputs = atom<Device[]>([])
+const outputs = atom<Device[]>([])
+const deviceMatch = atom('')
+const outputMatch = atom('')
 const replaying = atom(false)
 const sttModels = atom<SttModel[]>([])
 const sttDefault = atom('')
@@ -86,6 +93,8 @@ function applyState(s: VoiceState): void {
   set(aec, s.aec ?? false)
   set(notice, s.notice ?? '')
   set(canReplay, s.canReplay ?? false)
+  set(micInUse, s.mic ?? '')
+  set(speakerInUse, s.speaker ?? '')
   set(replaying, s.replaying ?? false)
   set(sttInUse, s.stt ?? '')
   set(sttNotice, s.sttNotice ?? '')
@@ -130,7 +139,34 @@ async function testServer(save: boolean): Promise<void> {
   }
 }
 
+// The Select rejects an empty option value, so "nothing set" travels as this.
+const NONE = '__none__'
+
+function loadDevices(): void {
+  void plugin
+    .request('devices.list', {})
+    .then((d) => (set(inputs, d.inputs), set(outputs, d.outputs)))
+    .catch(() => undefined)
+}
+
+function deviceOptions(list: Device[], setting: string, none: string) {
+  const v = pickerValue(setting, list)
+  return [
+    { value: NONE, label: none },
+    ...(v.custom ? [{ value: v.value, label: `Name containing "${v.value}"` }] : []),
+    ...list.map((d) => ({ value: d.name, label: d.description }))
+  ]
+}
+
 export function setup(ctx: PanelContext): void {
+  loadDevices()
+  const str = (v: unknown) => (typeof v === 'string' ? v : '')
+  void settings.get('deviceMatch').then((v) => set(deviceMatch, str(v)))
+  void settings.get('outputMatch').then((v) => set(outputMatch, str(v)))
+  ctx.subscriptions.push(settings.onDidChange(({ key }) => {
+    if (key === 'deviceMatch') void settings.get('deviceMatch').then((v) => set(deviceMatch, str(v)))
+    if (key === 'outputMatch') void settings.get('outputMatch').then((v) => set(outputMatch, str(v)))
+  }))
   void settings.get('serverUrl').then(applyServerUrl)
   void settings.get('turnTaking').then((v) => set(push, v === 'push'))
   void settings.get('patience').then((v) => set(patience, typeof v === 'string' ? v : 'patient'))
@@ -195,6 +231,7 @@ export default function Panel() {
             {read(aec) ? 'Echo cancellation on' : 'Echo cancellation off'}
           </Text>
         ) : null}
+        {read(on) && read(micInUse) ? <Text muted size="sm">{`Mic: ${read(micInUse)} · Speaker: ${read(speakerInUse)}`}</Text> : null}
         <Switch
           label={
             read(pinned)
@@ -282,6 +319,31 @@ export default function Panel() {
             ]}
             onChange={(v) => (set(patience, v), void settings.set('patience', v))}
           />
+          {read(inputs).length || read(outputs).length ? (
+            <>
+              <Select
+                label="Microphone"
+                value={read(deviceMatch) || NONE}
+                options={deviceOptions(read(inputs), read(deviceMatch), 'System default')}
+                onChange={(v) => {
+                  const val = v === NONE ? '' : v
+                  set(deviceMatch, val)
+                  void settings.set('deviceMatch', val)
+                }}
+              />
+              <Select
+                label="Speaker"
+                value={read(outputMatch) || NONE}
+                options={deviceOptions(read(outputs), read(outputMatch), "Same device as the mic, else system default")}
+                onChange={(v) => {
+                  const val = v === NONE ? '' : v
+                  set(outputMatch, val)
+                  void settings.set('outputMatch', val)
+                }}
+              />
+              <Button size="sm" onPress={() => loadDevices()}>Refresh devices</Button>
+            </>
+          ) : null}
           <Switch
             label="Push to talk (Ctrl+Shift+Space)"
             checked={read(push)}

@@ -18,6 +18,7 @@ import { formatServerTest, formatServerTestError, serverSetupError } from './ser
 import { TurnDiagnostics } from './diagnostics'
 import { AecDump, dumpWanted } from './aecdump'
 import { ActiveTabReader } from './activetab'
+import { describeDevices, listDevices } from './devices'
 import { lastReplySpeech, speechPieces } from './replay'
 import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
 
@@ -90,6 +91,7 @@ const VOICE_NOTE =
 const ledger = new SpokenLedger()
 
 let orca: OrcaWorkerApi
+let deviceTimer: ReturnType<typeof setTimeout> | null = null
 let session: VoiceSession | null = null
 
 export default function activate(api: OrcaWorkerApi): void {
@@ -110,10 +112,16 @@ export default function activate(api: OrcaWorkerApi): void {
     if (session && (key === 'acknowledge' || key.startsWith('ack'))) void session.loadAcks()
     if (session && key === 'sttModel') void setting('sttModel', '').then((m) => session?.applySttModel(m))
     if (session && key === 'targetMode') void targetMode().then((m) => session?.setMode(m))
+    if (session && (key === 'deviceMatch' || key === 'outputMatch')) {
+      // Typed in Settings, this fires per keystroke: reopen once the typing stops.
+      if (deviceTimer) clearTimeout(deviceTimer)
+      deviceTimer = setTimeout(() => void session?.restartAudio(), 1000)
+    }
     if (session && key === 'announceSwitch') void announceSwitch().then((v) => session?.setAnnounceSwitch(v))
   })
   orca.panels.handle('voice.toggle', async () => toggle())
   orca.panels.handle('voice.state', async () => voiceState())
+  orca.panels.handle('devices.list', async () => listDevices())
   orca.panels.handle('voice.replay', async () => ({ message: session ? await session.replay() : 'Voice is off' }))
   orca.panels.handle('voices.list', async () => {
     const current = await setting('voice', DEFAULT_VOICE)
@@ -275,7 +283,9 @@ function voiceState(): VoiceState & { aec: boolean; mode: TargetMode; notice: st
     stt: session?.sttInUse ?? '',
     sttNotice: session?.sttNotice ?? '',
     canReplay: !!session?.chat && !session.chat.start,
-    replaying: session?.replaying() ?? false
+    replaying: session?.replaying() ?? false,
+    mic: session?.deviceNames.mic ?? '',
+    speaker: session?.deviceNames.speaker ?? ''
   }
 }
 
@@ -530,6 +540,9 @@ class VoiceSession {
   private diag = new TurnDiagnostics()
   private diagTimer: ReturnType<typeof setInterval> | null = null
   private dump: AecDump | null = null
+  // The PipeWire (or helper) names of the devices in use, and how the panel shows them.
+  devices: { input: string | null; output: string | null } = { input: null, output: null }
+  deviceNames: { mic: string; speaker: string } = { mic: '', speaker: '' }
   // Orca sends no event when another tab comes to the front: look once a second.
   private tabTimer: ReturnType<typeof setInterval> | null = null
   private reply: ReplyTracker | null = null
@@ -625,47 +638,15 @@ class VoiceSession {
     const missing = serverSetupError(server)
     if (missing) throw new Error(missing)
     const voice = await setting('voice', DEFAULT_VOICE)
-    const match = await setting('deviceMatch', '')
-    const outputMatch = await setting('outputMatch', '')
-    const audio = createAudioBackend({ log: (m) => orca.log(m) })
-    this.audio = audio
-    if (await setting('echoCancellation', true)) {
-      try {
-        this.aec = await createAec3({ inputRate: RATE })
-      } catch (err) {
-        // Voice still works without it, as it did before there was one; say why in the log.
-        orca.log(`echo cancellation unavailable: ${err instanceof Error ? err.message : String(err)}`)
-      }
-    }
     this.transcribeUrl = transcriptionsUrl(server)
-    audio.on('played', () => this.diag.played())
-    audio.on('mic', (frame) => {
-      this.live.add(frame)
-      if (this.push && !this.talking) return
-      if (this.replaying()) return
-      const ws = this.ws
-      if (ws && ws.readyState === WebSocket.OPEN)
-        ws.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: frame.toString('base64') }))
-    })
-    audio.on('ended', (reason) => {
-      if (!this.stopped) this.stop('error', reason)
-    })
     // Before connecting, so the speaker side exists by the time the server can send audio; mic
-    // frames that arrive before the socket is open are dropped by the handler above.
-    const { input, output, systemEchoCancel } = await audio.start({ rate: RATE, device: match, outputDevice: outputMatch, aec: this.aec ?? undefined })
-    if (systemEchoCancel?.direction === 'mic') {
-      // The backend closed it: the mic is already cancelled by the system, twice would be worse.
-      this.aec = null
-      orca.log(`echo cancellation: the mic is ${systemEchoCancel.node}, already echo-cancelled; ours is off`)
-    } else if (systemEchoCancel) {
-      orca.log(`echo cancellation: the speaker is ${systemEchoCancel.node}, but the mic isn't its cancelled source; ours stays on`)
-    }
-
+    // frames that arrive before the socket is open are dropped by the mic handler.
+    const aecLabel = await this.startAudio()
     this.server = server
     await this.loadAcks()
     await this.connect()
     orca.log(
-      `voice on: chat ${chat.sessionId} (${chat.title}) mode=${this.target.mode} mic=${input ?? 'default'} out=${output ?? 'default'} aec=${this.aec ? 'on' : systemEchoCancel?.direction === 'mic' ? 'system' : 'off'}`
+      `voice on: chat ${chat.sessionId} (${chat.title}) mode=${this.target.mode} mic=${this.devices.input ?? 'default'} out=${this.devices.output ?? 'default'} aec=${aecLabel}`
     )
     this.target.focusChanged({ workspaceId: ctx.workspaceId, displayName: ctx.displayName })
     orca.log(`active chat tab in ${ctx.displayName}: ${activeTabs().chatIn(ctx.workspaceId) ?? 'unknown (newest chat is used)'}`)
@@ -706,6 +687,73 @@ class VoiceSession {
     this.dump?.close()
     if (this.dump) orca.log(`aec dump: closed ${this.dump.dir}`)
     this.dump = null
+  }
+
+  // Opens the mic and speaker named by the settings, with echo cancellation. Again on a device
+  // change, without touching the server connection or the chat target.
+  private async startAudio(): Promise<string> {
+    const match = await setting('deviceMatch', '')
+    const outputMatch = await setting('outputMatch', '')
+    const audio = createAudioBackend({ log: (m) => orca.log(m) })
+    this.audio = audio
+    this.aec = null
+    if (await setting('echoCancellation', true)) {
+      try {
+        this.aec = await createAec3({ inputRate: RATE })
+      } catch (err) {
+        // Voice still works without it, as it did before there was one; say why in the log.
+        orca.log(`echo cancellation unavailable: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
+    // Handlers of an audio backend since replaced do nothing.
+    const current = () => this.audio === audio && !this.stopped
+    audio.on('played', () => current() && this.diag.played())
+    audio.on('mic', (frame) => {
+      if (!current()) return
+      this.live.add(frame)
+      if (this.push && !this.talking) return
+      if (this.replaying()) return
+      const ws = this.ws
+      if (ws && ws.readyState === WebSocket.OPEN)
+        ws.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: frame.toString('base64') }))
+    })
+    audio.on('ended', (reason) => {
+      if (current()) this.stop('error', reason)
+    })
+    const { input, output, systemEchoCancel } = await audio.start({ rate: RATE, device: match, outputDevice: outputMatch, aec: this.aec ?? undefined })
+    this.devices = { input, output }
+    if (systemEchoCancel?.direction === 'mic') {
+      // The backend closed it: the mic is already cancelled by the system, twice would be worse.
+      this.aec = null
+      orca.log(`echo cancellation: the mic is ${systemEchoCancel.node}, already echo-cancelled; ours is off`)
+    } else if (systemEchoCancel) {
+      orca.log(`echo cancellation: the speaker is ${systemEchoCancel.node}, but the mic isn't its cancelled source; ours stays on`)
+    }
+    void describeDevices(this.devices).then((d) => {
+      if (this.audio !== audio) return
+      this.deviceNames = d
+      postState()
+    })
+    return this.aec ? 'on' : systemEchoCancel?.direction === 'mic' ? 'system' : 'off'
+  }
+
+  // The mic or speaker setting changed: reopen the audio on the new devices, mid-session.
+  async restartAudio(): Promise<void> {
+    if (this.stopped || !this.audio) return
+    this.endDump()
+    this.reply?.stop()
+    this.endReplay(false)
+    const old = this.audio
+    this.audio = null
+    old.stop()
+    try {
+      const aec = await this.startAudio()
+      orca.log(`audio reopened: mic=${this.devices.input ?? 'default'} out=${this.devices.output ?? 'default'} aec=${aec}`)
+      this.checkDump()
+      postState()
+    } catch (err) {
+      this.stop('error', `Couldn't reopen the audio: ${err instanceof Error ? err.message : String(err)}`)
+    }
   }
 
   // The status bar names the target; when focus moved somewhere without a chat it says the
