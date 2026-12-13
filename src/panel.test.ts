@@ -189,3 +189,21 @@ test('mic and speaker pickers list the devices, keep a typed name, and save the 
   await p.toggle({ type: 'Collapsible', label: 'Settings' })
   p.unmount()
 })
+
+test('stopping shows no message; a failed start says why; the header is only there while on', async () => {
+  let starts = 0
+  const toggling = {
+    ...requests,
+    'voice.toggle': () => (starts++ % 2 === 0 ? { on: false, message: 'Voice off' } : { on: false, message: 'Voice failed: no mic' })
+  }
+  const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: toggling as never, settings: CONFIGURED }) })
+  await p.settled()
+  assert.ok(p.find({ text: 'Talking to' }))
+  await p.press({ type: 'Button', text: 'Stop' })
+  let tree = JSON.stringify(p.tree())
+  assert.ok(!tree.includes('Voice off') && !tree.includes('Talking to'), tree.slice(0, 1500))
+  await p.press({ type: 'Button', text: 'Start in this workspace' })
+  tree = JSON.stringify(p.tree())
+  assert.ok(tree.includes('Voice failed: no mic'), tree.slice(0, 1500))
+  p.unmount()
+})

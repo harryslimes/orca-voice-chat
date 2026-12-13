@@ -468,10 +468,11 @@ export class ChatTarget {
   }
 }
 
-// The voice note goes in front of the first thing said to each chat: a chat switched to
-// mid-session has never seen it, and its agent would answer in screenfuls.
+// The voice note goes with the first thing said to each chat: a chat switched to mid-session has
+// never seen it, and its agent would answer in screenfuls. After the words, so a new chat is named
+// from what was said, not from the note.
 export function withVoiceNote(text: string, sessionId: string, noted: Set<string>, note: string): string {
   if (noted.has(sessionId)) return text
   noted.add(sessionId)
-  return `${note}\n\n${text}`
+  return `${text}\n\n${note}`
 }

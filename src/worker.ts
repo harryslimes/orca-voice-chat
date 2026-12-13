@@ -84,8 +84,10 @@ const INTERRUPT_GRACE_MS = 6000
 const DEFAULT_SERVER = ''
 // Sent once per chat, in front of the first thing said to it, so the agent knows how its replies
 // are used. Visible in the chat; kept short.
+// Goes after the first thing said to a chat, not before: Orca names a new chat (and its tab) from
+// the first words of its first message, which would otherwise all be "[Voice mode: …".
 const VOICE_NOTE =
-  '[Voice mode: I am talking through a headset and your replies are read aloud. Start with what I should hear: short and conversational. '
+  '[Voice mode: your replies are read aloud. Start with what I should hear: short and conversational. '
   + 'Put anything detailed (lists, code, findings) after a line containing only ---; only the part above that line is read out.]'
 
 // Shared by every reply and every session: see reply.ts for why progress is not per reply.

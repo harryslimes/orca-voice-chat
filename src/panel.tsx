@@ -261,10 +261,12 @@ export default function Panel() {
     <Box direction="column" gap="md" padding="md">
       {/* Who voice talks to, and the controls. */}
       <Box direction="column" gap="sm">
-        <Box direction="column" gap="xs">
-          <Text muted size="xs">{isOn ? 'Talking to' : 'Voice mode'}</Text>
-          <Text weight="semibold">{isOn ? read(chat) : 'Off'}</Text>
-        </Box>
+        {isOn ? (
+          <Box direction="column" gap="xs">
+            <Text muted size="xs">Talking to</Text>
+            <Text weight="semibold">{read(chat)}</Text>
+          </Box>
+        ) : null}
         {isOn && read(notice) ? <Callout tone="warning">{read(notice)}</Callout> : null}
         {isOn && read(sttNotice) ? <Callout tone="warning">{read(sttNotice)}</Callout> : null}
         <Row gap="sm" wrap>
@@ -272,9 +274,11 @@ export default function Panel() {
             icon={isOn ? 'stop' : 'play'}
             tone={isOn ? 'danger' : 'accent'}
             onPress={async () => {
+              const starting = !read(on)
               const r = await plugin.request('voice.toggle', {})
               set(on, r.on)
-              set(startError, r.on ? '' : r.message)
+              // Only a start that failed has something to say; stopping answers "Voice off".
+              set(startError, starting && !r.on ? r.message : '')
             }}
           >
             {isOn ? 'Stop' : 'Start in this workspace'}

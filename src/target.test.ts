@@ -259,9 +259,9 @@ test('no announcement when the user already spoke to the new target', async () =
 
 test('the voice note goes once to each chat', () => {
   const noted = new Set<string>()
-  assert.equal(withVoiceNote('hi', 'a', noted, '[note]'), '[note]\n\nhi')
+  assert.equal(withVoiceNote('hi', 'a', noted, '[note]'), 'hi\n\n[note]', 'after the words, so a new chat is named from them')
   assert.equal(withVoiceNote('again', 'a', noted, '[note]'), 'again')
-  assert.equal(withVoiceNote('hello b', 'b', noted, '[note]'), '[note]\n\nhello b')
+  assert.equal(withVoiceNote('hello b', 'b', noted, '[note]'), 'hello b\n\n[note]')
 })
 
 test('the locator remembers which host a workspace lives on', async () => {
