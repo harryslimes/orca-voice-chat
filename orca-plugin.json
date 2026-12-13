@@ -41,6 +41,10 @@
       {
         "id": "voice-chat.nav",
         "title": "Voice chat: next turn is navigation"
+      },
+      {
+        "id": "voice-chat.command",
+        "title": "Voice chat: command mode on or off (every turn is navigation)"
       }
     ],
     "keybindings": [
@@ -54,6 +58,10 @@
       },
       {
         "command": "voice-chat.nav",
+        "key": "Mod+'"
+      },
+      {
+        "command": "voice-chat.command",
         "key": "Mod+;"
       }
     ],

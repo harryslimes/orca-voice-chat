@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { armsNextTurn, detectNav, navAnswer, navKeyAction, parseWakeWords, DEFAULT_WAKE_WORDS, NAV_LISTEN_MS } from './navgate'
+import { armsNextTurn, commandKeyAction, detectNav, exitsCommandMode, navAnswer, navKeyAction, opensFollowUp, parseWakeWords, DEFAULT_WAKE_WORDS, NAV_FOLLOW_MS, NAV_LISTEN_MS } from './navgate'
 
 const WORDS = parseWakeWords(DEFAULT_WAKE_WORDS)
 const NAV_VERBS = ['go', 'open', 'show', 'switch', 'take', 'jump', 'focus', 'close', 'hide', 'toggle', 'back', 'forward', 'next', 'previous', 'find', 'bring', 'maximize', 'minimize', 'restore', 'select', 'pick', 'approve', 'allow', 'deny', 'answer', 'undo', 'cancel', 'revert']
@@ -269,4 +269,37 @@ test('armed: a trailing wake word is taken off the utterance', () => {
     utterance: 'Open the voice chat workspace',
     reason: 'armed'
   })
+})
+
+// Follow-ups (NAV_FOLLOW_MS after a spoken answer): the owner's "Open appearance." after "Open Settings."
+test('a follow-up command needs no wake word; dictation in the window still goes to the chat', () => {
+  const follow = (t: string) => detectNav(t, { wakeWords: WORDS, armed: false, followUp: true })
+  assert.deepEqual(follow('Open appearance.'), { nav: true, utterance: 'Open appearance', reason: 'follow-up' })
+  assert.deepEqual(follow('And now show the ports'), { nav: true, utterance: 'show the ports', reason: 'follow-up' })
+  assert.deepEqual(follow('Orca, go back'), { nav: true, utterance: 'go back', reason: 'wake-word' })
+  assert.equal(follow('I think the build is broken.').nav, false)
+  assert.equal(follow('Thanks.').nav, false)
+  // Outside the window the same words are dictation.
+  assert.equal(idle('Open appearance.').nav, false)
+})
+
+test('every answer but a confirm or a failure opens the follow-up window', () => {
+  for (const o of ['went', 'none', 'blocked', 'cancelled'] as const) assert.equal(opensFollowUp(o), true, o)
+  assert.equal(opensFollowUp('confirm'), false)
+  assert.equal(opensFollowUp('error'), false)
+  assert.equal(NAV_FOLLOW_MS, 6000)
+})
+
+// Sticky command mode: "Orca, stop", "stop navigation", "exit command mode" leave it.
+test('command mode is left by "Orca, stop", "stop navigation" or "exit command mode"', () => {
+  for (const t of ['Orca, stop.', 'Okay Orca, stop', 'Stop navigation.', 'exit command mode', 'Orca, exit command mode!', 'Command mode off.', 'Please stop navigating.'])
+    assert.equal(exitsCommandMode(t, WORDS), true, t)
+  for (const t of ['Stop.', 'stop the server', 'Open the terminal', 'Orca, stop the agent', 'go to command mode settings'])
+    assert.equal(exitsCommandMode(t, WORDS), false, t)
+})
+
+test('the command-mode key enters command mode, or leaves it; with voice off it opens the microphone', () => {
+  assert.equal(commandKeyAction({ session: false, commandMode: false }), 'start')
+  assert.equal(commandKeyAction({ session: true, commandMode: false }), 'enter')
+  assert.equal(commandKeyAction({ session: true, commandMode: true }), 'exit')
 })

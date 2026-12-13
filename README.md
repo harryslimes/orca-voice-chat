@@ -76,11 +76,24 @@ find that") and the chat receives nothing.
   navigation. A greeting before it ("Okay Orca, next tab") is fine. "Orca has a bug" and "Orca's plugin" are
   dictation.
 - **"Orca." on its own** says "Yes?" and arms navigation for the next turn, for 8 seconds.
-- **Nav key, Ctrl+;** ("Voice chat: next turn is navigation"), arms the next turn too. In push to talk it also
-  starts the turn, and the next press sends it.
+- **One-shot nav key, Ctrl+'** (Cmd+' on a Mac; "Voice chat: next turn is navigation"), arms the next turn too.
+  In push to talk it also starts the turn, and the next press sends it. With voice mode off it opens the
+  microphone for one navigation turn, with no chat.
+- **Follow-ups.** For 6 seconds after a navigation answer has been spoken, a turn that starts with a navigation
+  word ("Open appearance", "and now show the ports") is navigation too, with no wake word or key. Anything else
+  is dictation, as is every turn after the 6 seconds.
+- **A question** ("Did you mean app settings?"): the next turn answers it, with no wake word, for 8 seconds from
+  when the question has been spoken (voice-chat tells voice-nav then, so its window starts then too).
+- **Command mode, Ctrl+;** (Cmd+; on a Mac; "Voice chat: command mode on or off"): every turn is navigation,
+  with no wake word, and nothing goes to a chat, until Ctrl+; again or "Orca, stop" ("stop navigation" and
+  "exit command mode" work too, with or without "Orca"). Voice says "Command mode on" and "Command mode off",
+  and the status bar says "Command mode" while it is on. It works with voice mode on or off; leaving it returns
+  to how voice mode was (off: the microphone closes).
 - While armed, the status bar and panel say "Navigation".
 - Each decision is logged as `nav-gate: nav|dictation (reason) "first 60 characters"` in `orca plugin logs
   voice-chat`. Use those lines to tune the wake words.
+- Each navigation turn logs `nav timing: N ms from end of speech to spoken answer (transcript, voice-nav,
+  speech)`: where the time went, from when the server heard the end of speech to the answer's first audio.
 - Settings: *Navigation* turns it on and off; *Navigation: wake words*; *Navigation: command* (the voice-nav
   command); *Navigation: voice-nav folder* (the voice-nav plugin's folder, used while Orca can't run plugin commands).
   With no way to reach voice-nav, navigation says "Navigation isn't available right now" and the chat receives

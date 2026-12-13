@@ -11,6 +11,9 @@ export const NAV_LISTEN_MS = 8000
 // Longest a navigation-only session waits for its spoken answer to finish before it closes.
 export const NAV_SPEAK_MAX_MS = 15000
 export const NAV_UNAVAILABLE = "Navigation isn't available right now."
+// After a navigation answer has been spoken, a follow-up command ("open appearance") needs no wake word
+// or key for this long. Only a turn that starts with a command verb counts; anything else is dictation.
+export const NAV_FOLLOW_MS = 6000
 
 // A word right after the wake word that makes the turn a command: "Orca, show me the ports".
 const NAV_VERBS = new Set([
@@ -26,7 +29,7 @@ const GREETING = /^(?:(?:hey|ok|okay)\b[,.!]?\s*)+/i
 
 export type NavDecision =
   | { nav: false; reason: string }
-  | { nav: true; utterance: string; reason: 'wake-word' | 'armed' }
+  | { nav: true; utterance: string; reason: 'wake-word' | 'armed' | 'follow-up' }
   // The wake word with nothing after it: navigation is armed for the next turn.
   | { nav: 'arm' }
 
@@ -69,7 +72,27 @@ function afterWakeWord(text: string, words: string[]): string | null {
   return null
 }
 
-export function detectNav(transcript: string, opts: { wakeWords: string[]; armed: boolean }): NavDecision {
+// Sticky command mode (the command-mode key): every turn is navigation until the key is pressed again
+// or one of these is said. A bare "stop" needs the wake word ("Orca, stop"); the others don't.
+const COMMAND_MODE_EXITS = new Set([
+  'stop navigation', 'stop navigating', 'exit command mode', 'leave command mode', 'end command mode',
+  'stop command mode', 'command mode off', 'turn off command mode', 'exit navigation'
+])
+
+export function exitsCommandMode(transcript: string, wakeWords: string[]): boolean {
+  const text = transcript.trim().replace(GREETING, '')
+  const rest = afterWakeWord(text, wakeWords)
+  const words = (rest ?? text).toLowerCase().replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim().replace(/^please /, '').replace(/ please$/, '')
+  if (COMMAND_MODE_EXITS.has(words)) return true
+  return rest !== null && (words === 'stop' || words === 'stop it' || words === 'that s all' || words === 'done')
+}
+
+// Words that can come before a follow-up's verb: "and now open the terminal", "then show the ports".
+const FOLLOW_LEAD = /^(?:(?:and|now|then|also|so|okay|ok|please|can you|could you)\b[,.]?\s*)+/i
+
+// `followUp`: within NAV_FOLLOW_MS of a spoken navigation answer, a turn that starts with a command verb
+// is a command without the wake word.
+export function detectNav(transcript: string, opts: { wakeWords: string[]; armed: boolean; followUp?: boolean }): NavDecision {
   const trimmed = transcript.trim()
   if (!trimmed) return { nav: false, reason: 'empty' }
   // Keep "Okay." whole if that is all there is: it is still a non-empty turn.
@@ -87,6 +110,11 @@ export function detectNav(transcript: string, opts: { wakeWords: string[]; armed
     const words = before?.trim() ?? ''
     const verb = /^(\p{L}+)/u.exec(words)?.[1].toLowerCase()
     if (verb && NAV_VERBS.has(verb)) return { nav: true, utterance: words.replace(/[.,;:!?\s]+$/, ''), reason: 'wake-word' }
+    if (opts.followUp) {
+      const said = text.replace(FOLLOW_LEAD, '').trim()
+      const first = /^(\p{L}+)/u.exec(said)?.[1].toLowerCase()
+      if (first && NAV_VERBS.has(first)) return { nav: true, utterance: said.replace(/[.,;:!?\s]+$/, ''), reason: 'follow-up' }
+    }
     return { nav: false, reason: 'no wake word' }
   }
   if (PUNCT_AFTER.test(rest)) {
@@ -125,7 +153,24 @@ export function navKeyAction(state: { voiceOn: boolean; navOnly: boolean }): Nav
   return state.voiceOn ? 'arm' : 'listen'
 }
 
+// What the command-mode key does (sticky command mode). In it: leave it. Voice mode on (or a one-shot
+// navigation listen open): enter it in that session. Voice mode off: open the microphone in command mode,
+// with no chat; leaving it closes the microphone again.
+export type CommandKeyAction = 'exit' | 'enter' | 'start'
+export function commandKeyAction(state: { session: boolean; commandMode: boolean }): CommandKeyAction {
+  if (state.commandMode) return 'exit'
+  return state.session ? 'enter' : 'start'
+}
+export const COMMAND_MODE_ON = 'Command mode on'
+export const COMMAND_MODE_OFF = 'Command mode off'
+
 // Whether the turn after this outcome goes to voice-nav without a wake word: a confirm waits for a yes.
+// Whether a follow-up command may come without the wake word after this outcome is spoken (NAV_FOLLOW_MS):
+// any answer from voice-nav except a confirm (which arms the next turn) and a failure to reach it.
+export function opensFollowUp(outcome: NavOutcome): boolean {
+  return outcome !== 'confirm' && outcome !== 'error'
+}
+
 export function armsNextTurn(outcome: NavOutcome): boolean {
   return outcome === 'confirm'
 }

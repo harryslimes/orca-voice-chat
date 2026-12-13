@@ -23,11 +23,13 @@ import { ActiveTabReader } from './activetab'
 import { describeDevices, listDevices } from './devices'
 import { lastReplySpeech, speechPieces } from './replay'
 import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
-import { DEFAULT_WAKE_WORDS, NAV_ARM_MS, NAV_LISTEN_MS, NAV_SPEAK_MAX_MS, NAV_UNAVAILABLE, armsNextTurn, detectNav, navAnswer, navKeyAction, parseWakeWords, type NavAnswer, type NavDecision, type NavOutcome, type NavResult } from './navgate'
+import { COMMAND_MODE_OFF, COMMAND_MODE_ON, commandKeyAction, exitsCommandMode, DEFAULT_WAKE_WORDS, NAV_ARM_MS, NAV_FOLLOW_MS, NAV_LISTEN_MS, NAV_SPEAK_MAX_MS, NAV_UNAVAILABLE, armsNextTurn, detectNav, navAnswer, navKeyAction, opensFollowUp, parseWakeWords, type NavAnswer, type NavDecision, type NavOutcome, type NavResult } from './navgate'
 
 const RATE = 24000
 // The voice-nav command the nav gate sends a navigation turn to, when the host can run commands.
 const DEFAULT_NAV_COMMAND = 'plugin:local.voice-nav/voice-nav.go'
+// Told when a confirm question has been spoken, so voice-nav's window for the yes starts then too.
+const NAV_SPOKEN_COMMAND = 'plugin:local.voice-nav/voice-nav.spoken'
 // How long a navigation turn may take before it's answered as unavailable.
 const NAV_TIMEOUT_MS = 5000
 // The answer is sent before its audio comes back: wait this long for the first of it before closing.
@@ -120,6 +122,7 @@ export default function activate(api: OrcaWorkerApi): void {
   orca.commands.register('voice-chat.talk', async () => talk())
   orca.commands.register('voice-chat.pin', async () => togglePin())
   orca.commands.register('voice-chat.nav', async () => navKey())
+  orca.commands.register('voice-chat.command', async () => commandKey())
   // An event, not a poll: Orca tells us each time focus moves, so an idle session costs nothing.
   orca.events.on('workspace.changed', ({ context }) => session?.focusChanged(context))
   orca.panels.handle('voice.talk', async () => ({ message: await talk() }))
@@ -144,6 +147,12 @@ export default function activate(api: OrcaWorkerApi): void {
   orca.panels.handle('voice.toggle', async () => toggle())
   orca.panels.handle('voice.state', async () => voiceState())
   orca.panels.handle('devices.list', async () => listDevices())
+  // Diagnostic: one navigation request the way a voice turn sends it, with no audio. Says how long it took.
+  orca.panels.handle('nav.try', async (input) => {
+    const t0 = Date.now()
+    const answer = await requestNav(cliPath(await setting('cliPath', '')), String((input as { utterance?: unknown } | undefined)?.utterance ?? ''))
+    return { ...answer, ms: Date.now() - t0 }
+  })
   orca.panels.handle('voice.replay', async () => ({ message: session ? await session.replay() : 'Voice is off' }))
   orca.panels.handle('voices.list', async () => {
     const current = await setting('voice', DEFAULT_VOICE)
@@ -310,7 +319,8 @@ function voiceState(): VoiceState & { aec: boolean; mode: TargetMode; notice: st
     replaying: session?.replaying() ?? false,
     mic: session?.deviceNames.mic ?? '',
     speaker: session?.deviceNames.speaker ?? '',
-    navArmed: session?.navArmedNow() ?? false
+    navArmed: session?.navArmedNow() ?? false,
+    commandMode: session?.inCommandMode() ?? false
   }
 }
 
@@ -371,6 +381,8 @@ async function talk(): Promise<string> {
 // The nav key: the next turn is a navigation command, not dictation. In push to talk it also
 // starts the turn, and the next press sends it. Starts voice mode if it is off, as the talk key does.
 async function navKey(): Promise<string> {
+  // In command mode every turn is navigation already.
+  if (session?.inCommandMode()) return COMMAND_MODE_ON
   const action = navKeyAction({ voiceOn: session !== null, navOnly: session?.isNavOnly() ?? false })
   if (action === 'stop-listening') {
     session?.stop('stopped')
@@ -387,6 +399,25 @@ async function navKey(): Promise<string> {
     const msg = err instanceof Error ? err.message : String(err)
     s.stop('error', msg)
     return `Navigation failed: ${msg}`
+  }
+}
+
+// The command-mode key (sticky): every turn is navigation, with no wake word and nothing sent to a chat,
+// until the key is pressed again or "Orca, stop" is said. Works with voice mode on or off; leaving it
+// returns to how voice mode was.
+async function commandKey(): Promise<string> {
+  const action = commandKeyAction({ session: session !== null, commandMode: session?.inCommandMode() ?? false })
+  if (action === 'exit') return session ? session.exitCommandMode() : COMMAND_MODE_OFF
+  if (action === 'enter') return session ? session.enterCommandMode() : COMMAND_MODE_ON
+  const s = new VoiceSession()
+  session = s
+  try {
+    await s.startNavOnly(true)
+    return s.enterCommandMode()
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    s.stop('error', msg)
+    return `Command mode failed: ${msg}`
   }
 }
 
@@ -415,7 +446,7 @@ export function deactivate(): void {
   session?.stop('stopped')
 }
 
-type Status = 'off' | 'connecting' | 'listening' | 'talking' | 'sending' | 'thinking' | 'speaking' | 'error' | 'navigation'
+type Status = 'off' | 'connecting' | 'listening' | 'talking' | 'sending' | 'thinking' | 'speaking' | 'error' | 'navigation' | 'command'
 
 function setStatus(status: Status, title = '', detail = ''): void {
   const label: Record<Status, string> = {
@@ -427,7 +458,8 @@ function setStatus(status: Status, title = '', detail = ''): void {
     thinking: 'Voice: waiting for reply',
     speaking: 'Voice: speaking',
     error: 'Voice: error',
-    navigation: 'Navigation'
+    navigation: 'Navigation',
+    command: 'Command mode'
   }
   const tone =
     status === 'off' ? 'neutral' : status === 'error' ? 'danger' : status === 'speaking' ? 'success' : 'accent'
@@ -481,6 +513,41 @@ export function navReplyFrom(answer: unknown): NavAnswer | null {
   const p = reply.pending
   const pending = p && typeof p.id === 'string' && typeof p.question === 'string' ? p : undefined
   return { outcome: reply.outcome as NavOutcome, said: reply.said, ...(pending ? { pending } : {}) }
+}
+
+// Runs a navigation turn in voice-nav and returns what to say. The host's command when it has
+// `commands.execute`; otherwise the same dev request the voice-nav plugin's own tests send.
+async function requestNav(cli: string, utterance: string): Promise<NavAnswer> {
+  if (orca.host.has('commands.execute')) {
+    // Not in the typed host surface yet (host API 1.11): called by name.
+    const host = orca.host as unknown as { call(method: string, params: unknown): Promise<unknown> }
+    const command = await setting('navCommand', DEFAULT_NAV_COMMAND)
+    try {
+      const r = await withTimeout(host.call('commands.execute', { command, args: { utterance, source: 'voice-chat' } }), NAV_TIMEOUT_MS)
+      const reply = navReplyFrom(r)
+      if (reply) return reply
+      orca.log(`nav failed: commands.execute answered ${JSON.stringify(r).slice(0, 200)}`)
+    } catch (err) {
+      orca.log(`nav failed: ${String(err)}`)
+    }
+    return { outcome: 'error', said: NAV_UNAVAILABLE }
+  }
+  const folder = await setting('navDevFolder', '')
+  if (!folder) {
+    orca.log('nav failed: no commands.execute on this Orca, and navDevFolder is empty')
+    return { outcome: 'error', said: NAV_UNAVAILABLE }
+  }
+  try {
+    const out = await orcaJson<{ result: NavResult }>(
+      cli,
+      ['plugin', 'dev', 'request', folder, 'nav.go', '--data', JSON.stringify({ utterance }), '--timeout-ms', String(NAV_TIMEOUT_MS)],
+      NAV_TIMEOUT_MS + 1000
+    )
+    return navAnswer(out.result)
+  } catch (err) {
+    orca.log(`nav failed: ${String(err)}`)
+    return { outcome: 'error', said: NAV_UNAVAILABLE }
+  }
 }
 
 // ---------------------------------------------------------------- orca CLI
@@ -604,6 +671,9 @@ class ReplyTracker {
 
 // ---------------------------------------------------------------- session
 
+// What the nav gate decides for a turn that is not dictation: navigation, an arm, or leaving command mode.
+type GateDecision = Exclude<NavDecision, { nav: false }> | { nav: 'exit' }
+
 class VoiceSession {
   target: ChatTarget | null = null
   cli = 'orca'
@@ -683,6 +753,19 @@ class VoiceSession {
   // Navigation on its own (voice mode off): the mic is open for navigation turns and no chat is involved.
   private navOnly = false
   private navListenTimer: ReturnType<typeof setTimeout> | null = null
+  // Sticky command mode (the command-mode key): every turn is navigation until it is left.
+  private commandMode = false
+  // The Patience setting, and whether turns are ended quickly for a command now (paceForNav).
+  private patience = 'patient'
+  private fastTurns = false
+  // Until when a follow-up command needs no wake word (NAV_FOLLOW_MS after an answer is spoken).
+  private navFollowUntil = 0
+  // Bumped by every navigation turn: a wait for an older answer's speech to end is dropped.
+  private navSeq = 0
+  // When the user last stopped talking (speech_stopped), for the turn timings.
+  private speechStoppedAt = 0
+  // The navigation turn whose spoken answer is awaited, for its timing line.
+  private navTiming: { heard: number; stopped: number; asked: number; answered: number; sent: number; said: string } | null = null
 
   get chat(): Chat | null {
     return this.target?.chat ?? null
@@ -759,8 +842,9 @@ class VoiceSession {
 
   // Navigation on its own: the microphone opens for one navigation turn. No workspace, chat or
   // target is needed, and nothing is sent to a chat.
-  async startNavOnly(): Promise<void> {
+  async startNavOnly(command = false): Promise<void> {
     this.navOnly = true
+    this.commandMode = command
     this.cli = cliPath(await setting('cliPath', ''))
     const server = await serverInUse()
     const missing = serverSetupError(server)
@@ -773,6 +857,38 @@ class VoiceSession {
     await this.connect()
     this.status('navigation')
     this.listenFor(NAV_LISTEN_MS)
+  }
+
+  inCommandMode(): boolean {
+    return this.commandMode
+  }
+
+  // Sticky command mode: every turn goes to voice-nav until exitCommandMode.
+  enterCommandMode(): string {
+    this.commandMode = true
+    this.clearListen()
+    this.disarmNav(false)
+    this.navFollowUntil = 0
+    this.sayLocal(COMMAND_MODE_ON)
+    this.status('command')
+    this.paceForNav()
+    orca.log('command mode on')
+    postState()
+    return COMMAND_MODE_ON
+  }
+
+  // Back to how voice was: voice mode carries on; a microphone opened for command mode closes.
+  exitCommandMode(): string {
+    if (!this.commandMode) return COMMAND_MODE_OFF
+    this.commandMode = false
+    this.navFollowUntil = 0
+    this.sayLocal(COMMAND_MODE_OFF)
+    orca.log('command mode off')
+    if (this.navOnly) this.endNavOnly()
+    else this.status('listening')
+    this.paceForNav()
+    postState()
+    return COMMAND_MODE_OFF
   }
 
   // Records what the echo canceller sees while the flag file exists (see aecdump.ts).
@@ -871,6 +987,8 @@ class VoiceSession {
   // The status bar names the target; when focus moved somewhere without a chat it says the
   // target stayed, so a turn going to the old chat is no surprise.
   private status(status: Status, detail = ''): void {
+    // In command mode the resting state says so: the status bar shows "Command mode".
+    if (this.commandMode && (status === 'listening' || status === 'navigation')) status = 'command'
     this.lastStatus = status
     this.lastDetail = detail
     const t = this.target
@@ -1016,7 +1134,10 @@ class VoiceSession {
     // Navigation on its own always listens for the end of speech; the server decides it.
     this.push = !this.navOnly && (await setting('turnTaking', 'auto')) === 'push'
     this.filterOn = await setting('dropPhantomTurns', true)
-    url.searchParams.set('patience', await setting('patience', 'patient'))
+    this.patience = await setting('patience', 'patient')
+    // A connection for navigation only (or command mode) is for short commands: snappy from the start.
+    this.fastTurns = !this.push && (this.navOnly || this.commandMode)
+    url.searchParams.set('patience', this.fastTurns ? 'snappy' : this.patience)
     if (this.push) url.searchParams.set('turn_detection', 'none')
     // With our canceller running, the server's text echo filter only does harm: it dropped a real
     // barge-in whose words happened to be in the reply being spoken.
@@ -1208,7 +1329,7 @@ class VoiceSession {
     const on = await setting('acknowledge', true)
     for (const kind of ACK_KINDS) this.ackPhrases[kind] = on ? await ackList(kind) : []
     this.voice = await setting('voice', DEFAULT_VOICE)
-    void acks.prepare(this.server, this.voice, [...Object.values(this.ackPhrases).flat(), DIDNT_CATCH])
+    void acks.prepare(this.server, this.voice, [...Object.values(this.ackPhrases).flat(), DIDNT_CATCH, COMMAND_MODE_ON, COMMAND_MODE_OFF])
   }
 
   // Another voice server was picked: move this session to it, keeping the audio and the chat.
@@ -1246,11 +1367,26 @@ class VoiceSession {
     const patience = await setting('patience', 'patient')
     this.push = push
     this.talking = false
+    this.patience = patience
+    this.fastTurns = false
     this.send({
       type: 'session.update',
       session: { audio: { input: { turn_detection: push ? null : { type: 'server_vad', patience } } } }
     })
+    this.paceForNav()
     this.status('listening', push ? 'Push to talk: Ctrl+Shift+Space to talk, again to send' : '')
+  }
+
+  // While the next turn is surely a command (armed, a question asked, command mode, navigation on its own),
+  // the server ends turns quickly ("snappy"): a command is short, and waiting out a pause is most of its
+  // delay. Back to the Patience setting once that ends. Automatic turn taking only.
+  private paceForNav(): void {
+    const fast = !this.push && (this.commandMode || this.navOnly || this.navArmed !== null)
+    if (fast === this.fastTurns || !this.ws || this.ws.readyState !== WebSocket.OPEN) return
+    this.fastTurns = fast
+    const patience = fast ? 'snappy' : this.patience
+    this.send({ type: 'session.update', session: { audio: { input: { turn_detection: { type: 'server_vad', patience } } } } })
+    orca.log(`turn detection: ${patience}${fast ? ' (a command is next)' : ''}`)
   }
 
   talkPress(): string {
@@ -1335,6 +1471,7 @@ class VoiceSession {
         this.beginLive()
         break
       case 'input_audio_buffer.speech_stopped':
+        this.speechStoppedAt = Date.now()
         this.speech.stopped(ev, this.playingNow())
         this.hearing = false
         postPanel('voice.hearing', { speaking: false })
@@ -1432,6 +1569,7 @@ class VoiceSession {
       case 'response.output_audio.delta':
       case 'response.audio.delta':
         this.responding = true
+        if (this.navTiming) this.logNavTiming()
         if (ev.delta && !this.muted) {
           const pcm = Buffer.from(String(ev.delta), 'base64')
           if (this.replaying()) this.endReplay()
@@ -1537,6 +1675,8 @@ class VoiceSession {
   // Keeps the microphone open for one turn, then closes it if none comes.
   private listenFor(ms: number): void {
     this.clearListen()
+    // Command mode keeps the microphone open until it is left.
+    if (this.commandMode) return
     this.navListenTimer = setTimeout(() => this.endNavOnly(), ms)
   }
 
@@ -1572,6 +1712,7 @@ class VoiceSession {
     const until = this.push ? Infinity : Date.now() + NAV_ARM_MS
     this.navArmed = { until, timer: Number.isFinite(until) ? setTimeout(() => this.disarmNav(), NAV_ARM_MS) : null }
     this.status('navigation')
+    this.paceForNav()
     postState()
   }
 
@@ -1580,6 +1721,7 @@ class VoiceSession {
     if (this.navArmed.timer) clearTimeout(this.navArmed.timer)
     this.navArmed = null
     if (restore && !this.stopped && this.lastStatus === 'navigation') this.status('listening')
+    this.paceForNav()
     postState()
   }
 
@@ -1596,22 +1738,36 @@ class VoiceSession {
 
   // Whether a finished transcript is a navigation turn, before the chat sees it. Logged either way,
   // so the alias list can be tuned from the log.
-  private navDecision(transcript: string): Exclude<NavDecision, { nav: false }> | null {
-    if (!this.navOn && !this.navOnly) return null
-    // Navigation on its own: every turn is a command, so it counts as armed.
-    const armed = this.navOnly || this.navArmedNow()
-    const d = detectNav(transcript, { wakeWords: this.navWords, armed })
+  private navDecision(transcript: string): GateDecision | null {
+    if (!this.navOn && !this.navOnly && !this.commandMode) return null
+    if (this.commandMode && exitsCommandMode(transcript, this.navWords)) {
+      orca.log(`nav-gate: command mode off "${transcript.trim().slice(0, 60)}"`)
+      return { nav: 'exit' }
+    }
+    // Navigation on its own, or command mode: every turn is a command, so it counts as armed.
+    const armed = this.navOnly || this.commandMode || this.navArmedNow()
+    const followUp = !armed && Date.now() < this.navFollowUntil
+    const d = detectNav(transcript, { wakeWords: this.navWords, armed, followUp })
     // An armed turn is the next one, whatever it is; an empty transcript doesn't use it up.
     if (armed && transcript.trim()) this.disarmNav()
-    const why = d.nav === 'arm' ? 'wake word alone' : d.reason
+    // So is the follow-up window: a turn for the chat ends it.
+    if (transcript.trim()) this.navFollowUntil = 0
+    const why = d.nav === 'arm' ? 'wake word alone' : `${d.reason}${followUp && d.nav === false ? ', follow-up window open' : ''}`
     orca.log(`nav-gate: ${d.nav ? 'nav' : 'dictation'} (${why}) "${transcript.trim().slice(0, 60)}"`)
     return d.nav === false ? null : d
   }
 
   // A navigation turn: voice-nav does it, and voice says the answer. Never sent to the chat.
-  private async onNavTurn(itemId: string, transcript: string, nav: Exclude<NavDecision, { nav: false }>, shown: string): Promise<void> {
+  private async onNavTurn(itemId: string, transcript: string, nav: GateDecision, shown: string): Promise<void> {
     const heard = transcript.trim()
     if (this.navOnly) this.clearListen()
+    if (nav.nav === 'exit') {
+      postPanel('voice.heard', { itemId: shown, text: `${heard} → ${COMMAND_MODE_OFF}`, final: true, at: Date.now() })
+      // The server holds the turn open until it is answered; the words are said from the local cache.
+      this.replyDone(itemId)
+      this.exitCommandMode()
+      return
+    }
     if (nav.nav === 'arm') {
       postPanel('voice.heard', { itemId: shown, text: heard, final: true, at: Date.now() })
       // After the answer is spoken: speaking would otherwise hide the Navigation status.
@@ -1624,54 +1780,93 @@ class VoiceSession {
     this.target?.unlatch()
     postPanel('voice.heard', { itemId: shown, text: heard, final: true, at: Date.now() })
     this.status('sending')
+    const seq = ++this.navSeq
+    const heardAt = Date.now()
+    // The end of this turn's speech; an older one (a server that sent none for this turn) is not used.
+    const stopped = this.speechStoppedAt && heardAt - this.speechStoppedAt < 10_000 ? this.speechStoppedAt : heardAt
     const r = await this.sendNav(nav.utterance)
+    const answered = Date.now()
     if (this.stopped) return
     this.replyDelta(itemId, r.said)
     this.replyDone(itemId)
+    this.navTiming = { heard: heardAt, stopped, asked: heardAt, answered, sent: Date.now(), said: r.said }
     postPanel('voice.heard', { itemId: shown, text: `${heard} → navigation: ${r.said}`, final: true, at: Date.now() })
-    if (this.navOnly) {
-      // A confirm waits for the yes or no; any other answer is the last thing said.
-      if (armsNextTurn(r.outcome)) this.listenFor(NAV_ARM_MS)
-      else this.endNavOnly()
+    if (armsNextTurn(r.outcome)) {
+      // A confirm waits for a yes: the next turn goes to voice-nav with no wake word. Armed now, so a
+      // yes said over the question counts, and again once the question has been spoken: the window
+      // is NAV_ARM_MS from then, in voice-chat and in voice-nav.
+      if (this.navOnly) this.clearListen()
+      else this.armNav()
+      this.whenSpoken(seq, () => {
+        if (this.navOnly) this.listenFor(NAV_ARM_MS)
+        else if (this.navArmed) this.armNav()
+        if (r.pending) void this.tellSpoken(r.pending.id)
+        orca.log(`nav: question spoken, yes/no window open ${NAV_ARM_MS} ms`)
+      })
       return
     }
-    // A confirm waits for a yes: the next turn goes to voice-nav with no wake word.
-    if (armsNextTurn(r.outcome)) this.armNav()
+    if (!opensFollowUp(r.outcome)) {
+      if (this.navOnly && !this.commandMode) this.endNavOnly()
+      return
+    }
+    // In command mode every turn is navigation anyway: nothing to open.
+    if (this.commandMode) return
+    // A follow-up ("open appearance") needs no wake word or key for NAV_FOLLOW_MS after the answer is spoken.
+    if (this.navOnly) this.clearListen()
+    this.whenSpoken(seq, () => {
+      if (this.navOnly) this.listenFor(NAV_FOLLOW_MS)
+      else this.navFollowUntil = Date.now() + NAV_FOLLOW_MS
+      orca.log(`nav: answer spoken, follow-up window open ${NAV_FOLLOW_MS} ms`)
+    })
   }
 
-  // Runs a navigation turn in voice-nav and returns what to say. The host's command when it has
-  // `commands.execute`; otherwise the same dev request the voice-nav plugin's own tests send.
-  private async sendNav(utterance: string): Promise<NavAnswer> {
-    if (orca.host.has('commands.execute')) {
-      // Not in the typed host surface yet (host API 1.11): called by name.
-      const host = orca.host as unknown as { call(method: string, params: unknown): Promise<unknown> }
-      const command = await setting('navCommand', DEFAULT_NAV_COMMAND)
-      try {
-        const r = await withTimeout(host.call('commands.execute', { command, args: { utterance, source: 'voice-chat' } }), NAV_TIMEOUT_MS)
-        const reply = navReplyFrom(r)
-        if (reply) return reply
-        orca.log(`nav failed: commands.execute answered ${JSON.stringify(r).slice(0, 200)}`)
-      } catch (err) {
-        orca.log(`nav failed: ${String(err)}`)
-      }
-      return { outcome: 'error', said: NAV_UNAVAILABLE }
+  // Calls `then` once the answer just sent has been spoken: its audio has played (or none came within
+  // NAV_SPEAK_GRACE_MS), capped at NAV_SPEAK_MAX_MS. Dropped if another navigation turn starts first.
+  private whenSpoken(seq: number, then: () => void): void {
+    const started = Date.now()
+    let heard = false
+    let quiet = 0
+    const tick = (): void => {
+      if (this.stopped || seq !== this.navSeq) return
+      const elapsed = Date.now() - started
+      if (this.playingNow() || this.responding) {
+        heard = true
+        quiet = 0
+      } else quiet++
+      // Two quiet looks in a row: a gap between chunks of one answer is not its end.
+      const done = (heard && quiet >= 2) || (!heard && elapsed >= NAV_SPEAK_GRACE_MS) || elapsed >= NAV_SPEAK_MAX_MS
+      if (done) then()
+      else setTimeout(tick, 100)
     }
-    const folder = await setting('navDevFolder', '')
-    if (!folder) {
-      orca.log('nav failed: no commands.execute on this Orca, and navDevFolder is empty')
-      return { outcome: 'error', said: NAV_UNAVAILABLE }
-    }
+    setTimeout(tick, 100)
+  }
+
+  // Tells voice-nav the confirm question was spoken, so its window for the yes starts now.
+  private async tellSpoken(id: string): Promise<void> {
+    if (!orca.host.has('commands.execute')) return
+    const host = orca.host as unknown as { call(method: string, params: unknown): Promise<unknown> }
     try {
-      const out = await orcaJson<{ result: NavResult }>(
-        this.cli,
-        ['plugin', 'dev', 'request', folder, 'nav.go', '--data', JSON.stringify({ utterance }), '--timeout-ms', String(NAV_TIMEOUT_MS)],
-        NAV_TIMEOUT_MS + 1000
-      )
-      return navAnswer(out.result)
+      await withTimeout(host.call('commands.execute', { command: NAV_SPOKEN_COMMAND, args: { id } }), NAV_TIMEOUT_MS)
     } catch (err) {
-      orca.log(`nav failed: ${String(err)}`)
-      return { outcome: 'error', said: NAV_UNAVAILABLE }
+      orca.log(`nav: voice-nav not told the question was spoken: ${String(err)}`)
     }
+  }
+
+  // One line per navigation turn: where the time went, from the end of speech to the answer's first audio.
+  private logNavTiming(): void {
+    const t = this.navTiming
+    if (!t) return
+    this.navTiming = null
+    const now = Date.now()
+    // An answer that was never spoken (muted, or cut off) has no timing; this audio is something else.
+    if (now - t.sent > NAV_SPEAK_MAX_MS) return
+    orca.log(
+      `nav timing: ${now - t.stopped} ms from end of speech to spoken answer (transcript ${t.heard - t.stopped} ms, voice-nav ${t.answered - t.asked} ms, speech ${now - t.sent} ms) "${t.said.slice(0, 50)}"`
+    )
+  }
+
+  private sendNav(utterance: string): Promise<NavAnswer> {
+    return requestNav(this.cli, utterance)
   }
 
   // `shownAs`: the id the panel's Heard line has for this turn.

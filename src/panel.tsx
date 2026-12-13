@@ -27,6 +27,7 @@ const deviceMatch = atom('')
 const outputMatch = atom('')
 const replaying = atom(false)
 const navArmed = atom(false)
+const commandMode = atom(false)
 const sttModels = atom<SttModel[]>([])
 const sttDefault = atom('')
 const sttCurrent = atom('')
@@ -113,6 +114,7 @@ function applyState(s: VoiceState): void {
   set(speakerInUse, s.speaker ?? '')
   set(replaying, s.replaying ?? false)
   set(navArmed, s.navArmed ?? false)
+  set(commandMode, s.commandMode ?? false)
   set(sttInUse, s.stt ?? '')
   set(sttNotice, s.sttNotice ?? '')
   if (s.mode) set(pinned, s.mode === 'pinned')
@@ -301,6 +303,7 @@ export default function Panel() {
         ) : null}
         {isOn && read(notice) ? <Callout tone="warning">{read(notice)}</Callout> : null}
         {isOn && read(navArmed) ? <Text size="sm">Navigation: the next turn is a command, not for the chat.</Text> : null}
+        {read(commandMode) ? <Text size="sm">Command mode: every turn is navigation. Press the command-mode key again or say “Orca, stop” to leave.</Text> : null}
         {isOn && read(sttNotice) ? <Callout tone="warning">{read(sttNotice)}</Callout> : null}
         <Row gap="sm" wrap>
           <Button

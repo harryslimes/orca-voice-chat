@@ -23,6 +23,8 @@ export type VoiceState = {
   speaker?: string
   // The next turn is a navigation command (armed by "Orca." or the nav key).
   navArmed?: boolean
+  // Sticky command mode: every turn is navigation until it is left.
+  commandMode?: boolean
 }
 export type Device = { name: string; description: string }
 export type SttModel = { id: string; description: string; available: boolean }
