@@ -51,7 +51,7 @@
       },
       {
         "command": "voice-chat.nav",
-        "key": "Mod+Alt+N"
+        "key": "Mod+;"
       }
     ],
     "statusBarItems": [

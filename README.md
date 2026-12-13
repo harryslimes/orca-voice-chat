@@ -76,7 +76,7 @@ find that") and the chat receives nothing.
   navigation. A greeting before it ("Okay Orca, next tab") is fine. "Orca has a bug" and "Orca's plugin" are
   dictation.
 - **"Orca." on its own** says "Yes?" and arms navigation for the next turn, for 8 seconds.
-- **Nav key, Ctrl+Alt+N** ("Voice chat: next turn is navigation"), arms the next turn too. In push to talk it also
+- **Nav key, Ctrl+;** ("Voice chat: next turn is navigation"), arms the next turn too. In push to talk it also
   starts the turn, and the next press sends it.
 - While armed, the status bar and panel say "Navigation".
 - Each decision is logged as `nav-gate: nav|dictation (reason) "first 60 characters"` in `orca plugin logs
