@@ -1,7 +1,8 @@
 // Pick the voice: first the TTS model (the server's backend), then a voice it offers.
-import { Box, Button, Callout, Collapsible, Row, Select, Separator, Switch, Text, atom, h, plugin, read, set, settings, type PanelContext } from 'orca'
+import { Box, Button, Callout, Collapsible, Progress, Row, Select, Separator, Switch, Text, atom, h, plugin, read, set, settings, type PanelContext } from 'orca'
 import { SETUP_MESSAGE } from './server'
-import type { BackendInfo, Device, SttModel, VoiceInfo, VoiceState } from './protocol'
+import type { BackendInfo, Device, SpeakerPurpose, SpeakerResult, SpeakerState, SttModel, VoiceInfo, VoiceState } from './protocol'
+import { ENROL_SENTENCES, qualityLine } from './speaker'
 import { pickerValue } from './device-picker'
 import { activeServer, parseServerList, type ServerEntry } from './servers'
 import { navOn, navSection, navSetup } from './panel-nav'
@@ -35,6 +36,24 @@ const sttCurrent = atom('')
 const sttInUse = atom('')
 const sttNotice = atom('')
 const sttError = atom('')
+// Speaker verification: what the server offers and the stored profile (see speakerSection).
+const speaker = atom<SpeakerState>({
+  available: false,
+  minEnrolSeconds: 20,
+  enrolSeconds: 30,
+  testSeconds: 3,
+  profileId: '',
+  saved: false,
+  filterOn: false,
+  recording: null
+})
+const speakerProgress = atom<{ purpose: SpeakerPurpose; elapsed: number; total: number } | null>(null)
+const enrolResult = atom<SpeakerResult | null>(null)
+const testResult = atom<SpeakerResult | null>(null)
+const speakerMsg = atom('')
+const speakerChecking = atom(false)
+// Shown briefly each time the server drops someone else's speech.
+const ignored = atom(false)
 type Heard = { itemId: string; text: string; final: boolean; at: number; sentTo?: { chatId: string; chat: string; workspace?: string } }
 // Only the turn in progress, or the last one: the chat already keeps the history.
 const heard = atom<Heard | null>(null)
@@ -137,6 +156,33 @@ async function chooseStt(picked: string): Promise<void> {
   await plugin.request('stt.apply', { model: id })
 }
 
+async function loadSpeaker(refresh = false): Promise<void> {
+  set(speaker, await plugin.request('speaker.state', refresh ? { refresh: true } : {}))
+}
+
+let ignoredTimer: ReturnType<typeof setTimeout> | null = null
+const IGNORED_MS = 2500
+
+async function record(purpose: SpeakerPurpose): Promise<void> {
+  const result = purpose === 'enrol' ? enrolResult : testResult
+  set(result, null)
+  set(speakerMsg, '')
+  set(speakerProgress, { purpose, elapsed: 0, total: (purpose === 'enrol' ? read(speaker).enrolSeconds : read(speaker).testSeconds) * 1000 })
+  const r = await plugin.request('speaker.record', { purpose })
+  if (!r.ok) {
+    set(speakerProgress, null)
+    set(result, { purpose, ok: false, error: r.message })
+  }
+}
+
+async function removeProfile(): Promise<void> {
+  const r = await plugin.request('speaker.delete', {})
+  set(speakerMsg, r.message)
+  set(enrolResult, null)
+  set(testResult, null)
+  await loadSpeaker()
+}
+
 function applyServerUrl(v: unknown): void {
   set(serverUrl, typeof v === 'string' ? v : '')
 }
@@ -217,6 +263,27 @@ export function setup(ctx: PanelContext): void {
     if (key === 'targetMode') void settings.get('targetMode').then((v) => set(pinned, v === 'pinned'))
   }))
   void plugin.request('voice.state', {}).then(applyState)
+  void loadSpeaker(true).catch(() => undefined)
+  ctx.subscriptions.push(
+    settings.onDidChange(({ key }) => {
+      if (key === 'serverUrl' || key === 'speakerFilter' || key === 'speakerProfileId') void loadSpeaker().catch(() => undefined)
+    })
+  )
+  ctx.subscriptions.push(plugin.on('speaker.progress', (p) => set(speakerProgress, p)))
+  ctx.subscriptions.push(
+    plugin.on('speaker.result', (r) => {
+      set(speakerProgress, null)
+      set(r.purpose === 'enrol' ? enrolResult : testResult, r)
+      void loadSpeaker().catch(() => undefined)
+    })
+  )
+  ctx.subscriptions.push(
+    plugin.on('speaker.rejected', () => {
+      set(ignored, true)
+      if (ignoredTimer) clearTimeout(ignoredTimer)
+      ignoredTimer = setTimeout(() => set(ignored, false), IGNORED_MS)
+    })
+  )
   ctx.subscriptions.push(plugin.on('voice.state', applyState))
   ctx.subscriptions.push(plugin.on('voice.hearing', (h) => set(speaking, h.speaking)))
   ctx.subscriptions.push(
@@ -241,11 +308,142 @@ export function setup(ctx: PanelContext): void {
 
 const PACE: Record<string, string> = { snappy: 'Snappy', normal: 'Normal', patient: 'Patient' }
 
+// A take's progress bar, while that take is recording.
+function progressLine(purpose: SpeakerPurpose) {
+  const p = read(speakerProgress)
+  if (!p || p.purpose !== purpose) return null
+  const pct = Math.min(100, (p.elapsed / p.total) * 100)
+  return (
+    <Box direction="column" gap="xs">
+      <Progress label={purpose === 'enrol' ? 'Recording your voice' : 'Listening'} value={pct} />
+      <Text muted size="xs">{`${Math.floor(p.elapsed / 1000)} of ${Math.round(p.total / 1000)} s`}</Text>
+    </Box>
+  )
+}
+
+function enrolLine() {
+  const r = read(enrolResult)
+  if (!r) return null
+  if (!r.ok) return <Text tone="danger" size="sm">{r.error}</Text>
+  if (r.purpose !== 'enrol') return null
+  return (
+    <Box direction="column" gap="xs">
+      <Text tone={r.quality === 'good' ? 'success' : 'warning'} size="sm">{qualityLine(r.quality)}</Text>
+      {r.message ? <Text muted size="xs">{r.message}</Text> : null}
+    </Box>
+  )
+}
+
+// The light: green on a match, red otherwise, with the score and the cut-off it was judged against.
+function testLine() {
+  const r = read(testResult)
+  if (!r) return null
+  if (!r.ok) return <Text tone="danger" size="sm">{r.error}</Text>
+  if (r.purpose !== 'test') return null
+  const cut = r.threshold === null ? '' : ` (cut-off ${r.threshold.toFixed(2)})`
+  return (
+    <Row gap="sm">
+      <Text tone={r.match ? 'success' : 'danger'} size="md">●</Text>
+      <Text weight="semibold">{r.match ? 'Match' : 'No match'}</Text>
+      <Text muted size="sm">{`score ${r.score.toFixed(2)}${cut}`}</Text>
+    </Row>
+  )
+}
+
+// "Only respond to my voice", in the Voice settings: the switch, recording a voice profile, and a test.
+// A server that doesn't offer speaker verification gets the switch greyed out and a line saying why.
+async function checkSpeakerAgain(): Promise<void> {
+  set(speakerChecking, true)
+  try {
+    await loadSpeaker(true)
+  } finally {
+    set(speakerChecking, false)
+  }
+}
+
+function speakerSection() {
+  const s = read(speaker)
+  if (!s.available) {
+    return (
+      <Box direction="column" gap="xs">
+        <Switch label="Only respond to my voice" checked={false} disabled onChange={() => undefined} />
+        <Text muted size="xs">
+          This voice server doesn't offer speaker verification, so it can't tell your voice from others yet.
+        </Text>
+        <Row gap="sm">
+          <Button size="sm" variant="outline" disabled={read(speakerChecking)} onPress={() => void checkSpeakerAgain()}>
+            {read(speakerChecking) ? 'Checking…' : 'Check again'}
+          </Button>
+        </Row>
+      </Box>
+    )
+  }
+  const busy = read(speakerProgress) !== null || s.recording !== null
+  const recordingEnrol = read(speakerProgress)?.purpose === 'enrol'
+  const hadResult = read(testResult) !== null
+  return (
+    <Box direction="column" gap="md">
+      <Box direction="column" gap="xs">
+        <Switch
+          label="Only respond to my voice"
+          checked={s.filterOn}
+          disabled={!s.saved}
+          onChange={(v) => void settings.set('speakerFilter', v)}
+        />
+        <Text muted size="xs">
+          {s.saved
+            ? "Other people's speech is not transcribed or sent to the chat, and doesn't interrupt a reply."
+            : 'Record your voice first (below), then turn this on.'}
+        </Text>
+        {read(ignored) ? <Text tone="warning" size="sm">Ignored someone else</Text> : null}
+      </Box>
+      {s.saved ? (
+        <Text muted size="sm">Your voice is saved on the server. Record again to replace it.</Text>
+      ) : (
+        <Box direction="column" gap="xs">
+          {s.profileId ? <Text tone="warning" size="sm">The server no longer has your voice profile. Record it again.</Text> : null}
+          <Text size="sm">{`Press Record my voice, then read these aloud at your normal pace for about ${s.enrolSeconds} seconds (at least ${s.minEnrolSeconds}):`}</Text>
+          <Box direction="column" gap="xs">
+            {ENROL_SENTENCES.map((line) => (
+              <Text key={line} muted size="sm">{line}</Text>
+            ))}
+          </Box>
+          <Text muted size="xs">Read them again, or anything else, until the bar fills.</Text>
+        </Box>
+      )}
+      <Row gap="sm" wrap>
+        <Button icon="activity" tone="accent" disabled={busy} onPress={() => void record('enrol')}>
+          {s.saved ? 'Record again' : 'Record my voice'}
+        </Button>
+        {recordingEnrol ? (
+          <Button variant="outline" icon="stop" onPress={() => plugin.request('speaker.stop', {})}>
+            Stop
+          </Button>
+        ) : null}
+        <Button variant="outline" disabled={!s.saved || busy} onPress={() => void record('test')}>
+          {hadResult ? 'Test again' : 'Test my voice'}
+        </Button>
+        {s.saved ? (
+          <Button variant="ghost" tone="danger" disabled={busy} onPress={() => void removeProfile()}>
+            Delete voice profile
+          </Button>
+        ) : null}
+      </Row>
+      {progressLine('enrol')}
+      {enrolLine()}
+      {progressLine('test')}
+      {testLine()}
+      {read(speakerMsg) ? <Text muted size="xs">{read(speakerMsg)}</Text> : null}
+    </Box>
+  )
+}
+
 // The one-line summaries under each closed section, so it needn't be opened to see what's set.
 function voiceSummary(): string {
   const v = read(voices).find((x) => x.id === read(current))
   const voice = v ? v.description || v.id.split('|')[1] || v.id : ''
-  return [voice, PACE[read(patience)] ?? read(patience), read(push) ? 'push to talk' : ''].filter(Boolean).join(' · ')
+  const mine = read(speaker).available && read(speaker).saved && read(speaker).filterOn ? 'only my voice' : ''
+  return [voice, PACE[read(patience)] ?? read(patience), read(push) ? 'push to talk' : '', mine].filter(Boolean).join(' · ')
 }
 
 function audioSummary(): string {
@@ -407,6 +605,12 @@ export default function Panel() {
                   checked={read(ackOn)}
                   onChange={(v) => (set(ackOn, v), void settings.set('acknowledge', v))}
                 />
+                {configured ? (
+                  <>
+                    <Separator />
+                    {speakerSection()}
+                  </>
+                ) : null}
               </Box>
             </Collapsible>
 

@@ -280,3 +280,102 @@ test('the header names the workspace as well as the chat, since the two can be n
   assert.ok(p.find({ text: 'Voice mode auto-starts a chat' }))
   p.unmount()
 })
+
+const SPEAKER_OFFERED = {
+  available: true,
+  minEnrolSeconds: 20,
+  enrolSeconds: 30,
+  testSeconds: 3,
+  profileId: 'p-1',
+  saved: true,
+  filterOn: false,
+  recording: null
+}
+
+async function openVoice(p: Awaited<ReturnType<typeof mount>>): Promise<void> {
+  await p.toggle({ type: 'Collapsible', label: 'Settings' })
+  await p.toggle({ type: 'Collapsible', label: 'Voice' })
+}
+// The sections are shared by later mounts: close them again.
+async function closeVoice(p: Awaited<ReturnType<typeof mount>>): Promise<void> {
+  await p.toggle({ type: 'Collapsible', label: 'Voice' })
+  await p.toggle({ type: 'Collapsible', label: 'Settings' })
+}
+
+test('without speaker verification on the server, the switch is greyed out and says why, with Check again', async () => {
+  let refreshed = 0
+  const none = {
+    ...requests,
+    'speaker.state': (input: { refresh?: boolean }) => {
+      if (input?.refresh) refreshed++
+      return { ...SPEAKER_OFFERED, available: false, profileId: '', saved: false }
+    }
+  }
+  const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: none as never, settings: CONFIGURED }) })
+  await p.settled()
+  await openVoice(p)
+  const sw = p.find({ type: 'Switch', label: 'Only respond to my voice' })
+  assert.ok(sw, 'the switch is in the Voice settings')
+  assert.equal(sw?.props.disabled, true)
+  assert.ok(JSON.stringify(p.tree()).includes("doesn't offer speaker verification"))
+  assert.equal(p.find({ type: 'Button', text: 'Record my voice' }), null)
+  const before = refreshed
+  await p.press({ type: 'Button', text: 'Check again' })
+  await p.settled()
+  assert.equal(refreshed, before + 1, 'Check again asks the server afresh')
+  await closeVoice(p)
+  p.unmount()
+})
+
+test('with a profile saved, Voice settings offer the filter switch, and a test shows a green light on a match', async () => {
+  const offered = { ...requests, 'speaker.state': () => SPEAKER_OFFERED }
+  const host = mockHost({ capabilities: ['settings:own'], requests: offered as never, settings: CONFIGURED })
+  const p = await mount(panel, { host })
+  await p.settled()
+  await openVoice(p)
+  const sw = p.find({ type: 'Switch', label: 'Only respond to my voice' })
+  assert.ok(sw, 'the filter switch')
+  assert.notEqual(sw?.props.disabled, true)
+  assert.ok(p.find({ type: 'Button', text: 'Record again' }))
+  await p.toggle({ type: 'Switch', label: 'Only respond to my voice' })
+  assert.equal(host.data().settings.speakerFilter, true)
+  await p.post('speaker.result', { purpose: 'test', ok: true, match: true, score: 0.83, threshold: 0.7 })
+  await p.settled()
+  const tree = JSON.stringify(p.tree())
+  assert.ok(tree.includes('Match') && tree.includes('score 0.83'), tree.slice(0, 1500))
+  await p.post('speaker.result', { purpose: 'test', ok: true, match: false, score: 0.2, threshold: null })
+  await p.settled()
+  assert.ok(JSON.stringify(p.tree()).includes('No match'))
+  await closeVoice(p)
+  p.unmount()
+})
+
+test('a segment the server rejects says "Ignored someone else" for a moment', async () => {
+  const offered = { ...requests, 'speaker.state': () => SPEAKER_OFFERED }
+  const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: offered as never, settings: CONFIGURED }) })
+  await p.settled()
+  await openVoice(p)
+  assert.ok(!JSON.stringify(p.tree()).includes('Ignored someone else'))
+  await p.post('speaker.rejected', { score: 0.1 })
+  await p.settled()
+  assert.ok(JSON.stringify(p.tree()).includes('Ignored someone else'))
+  await closeVoice(p)
+  p.unmount()
+})
+
+test('an enrolment that is too short says so, and nothing is saved for it', async () => {
+  const none = {
+    ...requests,
+    'speaker.state': () => ({ ...SPEAKER_OFFERED, profileId: '', saved: false })
+  }
+  const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: none as never, settings: CONFIGURED }) })
+  await p.settled()
+  await openVoice(p)
+  assert.equal(p.find({ type: 'Switch', label: 'Only respond to my voice' })?.props.disabled, true, 'nothing to match yet')
+  assert.ok(JSON.stringify(p.tree()).includes('read these aloud'), 'the sentences to read')
+  await p.post('speaker.result', { purpose: 'enrol', ok: true, quality: 'too_short', message: 'Need 20 s.', seconds: 4 })
+  await p.settled()
+  assert.ok(JSON.stringify(p.tree()).includes('Too short'))
+  await closeVoice(p)
+  p.unmount()
+})

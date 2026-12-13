@@ -204,6 +204,20 @@
         "default": true
       },
       {
+        "key": "speakerFilter",
+        "title": "Only respond to my voice",
+        "description": "Speech from anyone else is not transcribed, not sent to the chat, and doesn't interrupt a reply. Needs a voice profile (record one in the Voice panel) and a server that offers speaker verification.",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "speakerProfileId",
+        "title": "Voice profile",
+        "description": "The server's id for your recorded voice, set by the Voice panel. Leave empty; use Delete voice profile in the panel to remove it from the server too.",
+        "type": "string",
+        "default": ""
+      },
+      {
         "key": "patience",
         "title": "Patience",
         "description": "How long the server waits before deciding you've finished. Patient suits agents: fewer cut-offs, a little more delay.",

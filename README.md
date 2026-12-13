@@ -43,6 +43,9 @@ Talk to an [Orca](https://github.com/stablyai/orca) chat out loud and hear its r
   in `~/.cache/orca-voice-chat`.
 - **Replay last reply** (panel) says the target chat's newest reply aloud again, from its text, so a reply that
   was never spoken can be heard too. Press again to stop.
+- **Messages nobody asked for** are spoken too: while voice is on, a new assistant message in the target chat (a
+  worker reporting back, say) is read aloud, queued until you have stopped talking and any reply in progress has
+  finished. Messages already in the chat when voice turns on are not read.
 - **The Voice panel:** who voice is talking to, Start/Stop, Talk, Replay and the pin at the top; Settings (voice,
   audio, server) folded below; and what the server heard, live as you speak, at the bottom.
 - **The first message to each chat** carries a short note telling the agent its replies are read aloud and to
@@ -149,6 +152,7 @@ once.
 | Announce switch | Silent, or say "Now talking to …". |
 | Acknowledge, and four phrase lists | The short phrase after you finish. |
 | Drop phantom words | Drops stray one- or two-word transcripts (see below). |
+| Only respond to my voice, Voice profile | Ignore other people's speech. Set up in the Voice panel (see below); the profile id is stored here. |
 | Orca CLI | Path to the `orca` CLI; empty to find it. |
 | Navigation (experimental) | Off by default. Voice navigation (see above). |
 | Navigation: wake words | What the transcriber may write for "Orca". |
@@ -156,6 +160,24 @@ once.
 | Navigation: API key variable, API key file | For a server that needs a key (the plugin secret `apiKey` wins). |
 | Navigation: options per step, shortcut slots, unsure threshold, confirm below | How the map is cut into questions and when to ask first. |
 | Navigation: say where I landed, opening a workspace with no chat | What a move says and does. |
+
+## Only respond to my voice
+
+In the Voice panel, open **Settings → Voice**: *Only respond to my voice* is at the bottom, under the voice and
+patience pickers. It works when the voice server offers speaker verification (`GET /v1/capabilities` says so):
+
+- **Record my voice** reads a few sentences aloud for about 30 s (Stop ends it early) and uploads the clip. The
+  server says whether it was good, too short or noisy; only a good one is kept, as the profile.
+- **Test my voice** records 3 s and checks it against the profile: green for a match, red otherwise, with the
+  score. Test again as often as you like.
+- **Only respond to my voice** turns the filter on. Other people's speech is then not transcribed or sent to the
+  chat, and doesn't count as an interruption; *Ignored someone else* flashes when that happens.
+- **Delete voice profile** removes it from the server too.
+
+The recording is taken from the mic while voice is on, or from a mic opened just for the take while it's off.
+Profiles are stored on the voice server. If the server doesn't offer the feature, the switch is greyed out with a
+line saying so, and **Check again** asks the server afresh (it is also asked each time the panel opens and each
+time voice connects).
 
 ## Voice server protocol
 
@@ -168,6 +190,11 @@ relies on:
 | client → server | `external.reply.delta {item_id, delta}` / `external.reply.done {item_id}` | reply text to speak for a user turn |
 | server → client | `external.turn.cancelled {item_id}` | the user kept talking; a fuller transcript follows |
 | server → client | `external.reply.interrupted {item_id, heard}` | the user cut in |
+
+Speaker verification, when the server offers it: `POST /v1/speaker/profiles` (multipart `clip`, 16 kHz mono WAV),
+`GET` / `DELETE /v1/speaker/profiles/{id}`, `POST /v1/speaker/verify` (multipart `profile_id` and `clip`), and
+`session.update` with `speaker_filter: {profile_id, enabled}`. The server reports `input_audio_buffer.speaker_rejected
+{score}` for each segment it drops as someone else's.
 
 Also used: `GET /v1/audio/voices` and `GET /v1/audio/transcription-models` (both optional, for the pickers),
 `session.update` with `audio.input.transcription.model` to pick a model per connection (`session.created` /
