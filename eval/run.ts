@@ -6,16 +6,18 @@
 //
 // Budgeted maps (NAVMAP-BUDGET.md): --variant budget [--budget 52] [--slots 16] [--retrieve] [--beam 0.5]
 //   [--fixture eval/synthetic-300.json]  (a fixture with its own `cases` and `usage`)
+// Flat menus (map-flat.ts): --style flat [--budget 52|100|150|255]; retrieval is always on for a flat list.
 //
 // The API key comes from $LITELLM_MASTER_KEY, else the LITELLM_MASTER_KEY= line of $KEY_FILE.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { decide, navigate, type DecisionConfig, type Outcome } from '../src/nav/decide.ts'
 import type { Screen } from '../src/nav/blocks.ts'
-import { buildMap, leaves, withAnswer, type NavMap, type Snapshot } from '../src/nav/map.ts'
+import { buildMap, leaves, withAnswer, type NavMap, type Snapshot, type Trial } from '../src/nav/map.ts'
 import { offerBack, type NavHistory, type Place } from '../src/nav/history.ts'
 import { preAnswer } from '../src/nav/shortcut.ts'
 import { wordsFirst } from '../src/nav/host-actions.ts'
 import { retriever } from '../src/nav/retrieve.ts'
+import { routeMap, type Category } from '../src/nav/route.ts'
 import type { UsageStats } from '../src/nav/usage.ts'
 import type { Catalog } from '../src/nav/catalog.ts'
 import { acceptedIdsFor, expectedIdFor, type Case, type Expect } from './cases.ts'
@@ -43,15 +45,22 @@ function flatten(map: NavMap): NavMap {
   return { ...map, nodes: { ...map.nodes, root: { ...map.nodes.root, children: all } } }
 }
 
+/** The evaluation knobs (map-types.ts Trial): --explicit-labels, --explicit-none, --fill, --pure-root. */
+const trial: Trial = { explicitLabels: process.argv.includes('--explicit-labels'), explicitNone: process.argv.includes('--explicit-none'), fill: process.argv.includes('--fill'), pureRoot: process.argv.includes('--pure-root') }
+
 function mapFor(variant: string): NavMap {
+  if (arg('style') === 'flat') return buildMap(fixture.snapshot, fixture.catalog, { strategy: 'flat', maxOptions: Number(arg('budget', '52')), usage: fixture.usage, now: fixtureNow, trial })
   if (variant === 'flat') return flatten(buildMap(fixture.snapshot, fixture.catalog, { strategy: 'legacy', now: 0 }))
   if (variant === 'nested16') return buildMap(fixture.snapshot, fixture.catalog, { strategy: 'legacy', maxOptions: 16, now: 0 })
   if (variant === 'nested') return buildMap(fixture.snapshot, fixture.catalog, { strategy: 'legacy', now: 0 })
   return buildMap(fixture.snapshot, fixture.catalog, {
     maxOptions: Number(arg('budget', '52')),
     retrievalSlots: arg('slots') ? Number(arg('slots')) : process.argv.includes('--retrieve') ? undefined : 0,
+    pins: arg('pins') ? Number(arg('pins')) : undefined,
+    recentMax: arg('recent-max') ? Number(arg('recent-max')) : undefined,
     usage: fixture.usage,
-    now: fixtureNow
+    now: fixtureNow,
+    trial
   })
 }
 
@@ -69,7 +78,7 @@ const pct = (xs: number[], p: number): number => {
 }
 
 async function main(): Promise<void> {
-  const variant = arg('variant', 'nested')
+  const variant = arg('style') === 'flat' ? 'flat' : arg('variant', 'nested')
   const key =
     process.env.LITELLM_MASTER_KEY ||
     (process.env.KEY_FILE ? readFileSync(process.env.KEY_FILE, 'utf8').split('\n').find((l) => l.startsWith('LITELLM_MASTER_KEY='))?.split('=').slice(1).join('=').trim().replace(/^["']|["']$/g, '') : undefined)
@@ -82,10 +91,12 @@ async function main(): Promise<void> {
     extraBody: arg('extra') ? (JSON.parse(arg('extra')) as Record<string, unknown>) : undefined
   }
   const map = mapFor(variant)
-  const index = process.argv.includes('--retrieve') ? retriever(map) : undefined
+  // --route: two-stage routing (route.ts): the lexical retriever picks a category, the flat decision is over its list.
+  const route = process.argv.includes('--route')
+  const index = process.argv.includes('--retrieve') || map.style === 'flat' ? retriever(map) : undefined
   let maxMenu = 0
   for (const n of Object.values(map.nodes)) if (n.kind === 'menu') maxMenu = Math.max(maxMenu, (n.children?.length ?? 0) + (n.id === map.rootId ? 1 : 2))
-  const rows: { said: string; expected: string | null; got: string | null; ok: boolean; asks: boolean; outcome: Outcome }[] = []
+  const rows: { said: string; expected: string | null; got: string | null; ok: boolean; asks: boolean; outcome: Outcome; category?: Category | 'general'; routeMs?: number }[] = []
   const queue = cases.map((c, i) => ({ c, i }))
   const concurrency = Number(arg('concurrency', '4'))
   const results: typeof rows = new Array(cases.length)
@@ -109,8 +120,10 @@ async function main(): Promise<void> {
         const words = wordsFirst(m, job.c.said, () => true)
         const pa = words ? { nodeId: 'node' in words ? words.node.id : null, choose: false, history: undefined } : preAnswer(m, job.c.said)
         const screen = job.c.screen ? { ...job.c.screen, focusedWorkspaceId: fixture.snapshot.focused?.workspaceId ?? null, tabIds: focusedTabs?.map((t) => t.tabId) } : defaultScreen
-        const outcome: Outcome = words && 'cannot' in words ? { result: 'none', steps: [], totalMs: 0 } : pa && (pa.nodeId || pa.choose) ? { result: pa.nodeId ? 'action' : 'none', nodeId: pa.nodeId ?? undefined, steps: [], totalMs: 0 } : await navigate(m, job.c.said, (req) => decide(cfg, req), cfg, {
-          retriever: index,
+        // Route first (two-stage): the lexical stage picks the category, its list is what the decision sees (no retriever then).
+        const routed = route && index && !(words || (pa && (pa.nodeId || pa.choose))) ? routeMap(m, job.c.said, index) : null
+        const outcome: Outcome = words && 'cannot' in words ? { result: 'none', steps: [], totalMs: 0 } : pa && (pa.nodeId || pa.choose) ? { result: pa.nodeId ? 'action' : 'none', nodeId: pa.nodeId ?? undefined, steps: [], totalMs: 0 } : await navigate(routed ? routed.map : m, job.c.said, (req) => decide(cfg, req), cfg, {
+          retriever: route ? undefined : index,
           beamBelow: arg('beam') ? Number(arg('beam')) : undefined,
           screen: arg('no-screen') ? undefined : screen,
           seen
@@ -123,13 +136,16 @@ async function main(): Promise<void> {
         const act = got ? (m.nodes[got]?.action ?? (words && 'node' in words ? words.node.action : undefined)) : undefined
         const risk = act ? riskOf(act).risk : undefined
         const asks = !!act && risk !== undefined && asksFirst(outcome.steps, risk, CONFIRM_BELOW_DEFAULT)
-        results[job.i] = { said: job.c.said, expected, got, ok, asks, outcome }
+        if (routed) outcome.totalMs += routed.ms
+        results[job.i] = { said: job.c.said, expected, got, ok, asks, outcome, category: routed?.category, routeMs: routed?.ms }
       }
     })
   )
   rows.push(...results)
   const steps = rows.flatMap((r) => r.outcome.steps.map((s) => s.latencyMs))
   const totals = rows.map((r) => r.outcome.totalMs)
+  const modelTotals = rows.filter((r) => r.outcome.steps.length > 0).map((r) => r.outcome.totalMs)
+  const routed = rows.filter((r) => r.routeMs !== undefined)
   const summary = {
     model: cfg.model,
     variant,
@@ -151,8 +167,16 @@ async function main(): Promise<void> {
     rootOptions: map.nodes.root.children!.length + 1,
     /** Recent workspaces and projects in the root's first menu (the recent block, map.ts). */
     recentSlots: map.recent?.length ?? 0,
-    stepMs: { p50: Math.round(pct(steps, 50)), p90: Math.round(pct(steps, 90)), mean: Math.round(steps.reduce((a, b) => a + b, 0) / (steps.length || 1)) },
-    utteranceMs: { p50: Math.round(pct(totals, 50)), p90: Math.round(pct(totals, 90)) },
+    stepMs: { p50: Math.round(pct(steps, 50)), p90: Math.round(pct(steps, 90)), p95: Math.round(pct(steps, 95)), mean: Math.round(steps.reduce((a, b) => a + b, 0) / (steps.length || 1)) },
+    /** The menu style the map was built in (nested or flat), and how many decision steps a command took on average. */
+    style: map.style ?? 'nested',
+    stepsPerCommand: rows.length ? rows.reduce((a, r) => a + r.outcome.steps.length, 0) / rows.length : 0,
+    utteranceMs: { p50: Math.round(pct(totals, 50)), p90: Math.round(pct(totals, 90)), p95: Math.round(pct(totals, 95)) },
+    /** Commands that reached the decision model (not answered by a name or a history word first): their end-to-end time, p50 and p95, stage one included. */
+    modelCommands: { count: modelTotals.length, totalMs: { p50: Math.round(pct(modelTotals, 50)), p95: Math.round(pct(modelTotals, 95)) } },
+    /** Route only: the first stage's time (ms, p50/p95), over the commands it routed. */
+    routeMs: route ? { p50: +pct(routed.map((r) => r.routeMs ?? 0), 50).toFixed(2), p95: +pct(routed.map((r) => r.routeMs ?? 0), 95).toFixed(2) } : null,
+    routes: route ? Object.fromEntries(rows.reduce((m, r) => m.set(r.category ?? 'none', (m.get(r.category ?? 'none') ?? 0) + 1), new Map<string, number>())) : null,
     /** The server's prompt-cache use over every question (usage.cached_input_tokens / input_tokens), when it reports them. */
     cache: cacheOf(rows.flatMap((r) => r.outcome.steps))
   }
@@ -170,6 +194,9 @@ async function main(): Promise<void> {
           got: label(r.got),
           ok: r.ok,
           asks: r.asks,
+          category: r.category,
+          routeMs: r.routeMs === undefined ? undefined : +r.routeMs.toFixed(2),
+          totalMs: Math.round(r.outcome.totalMs),
           result: r.outcome.result,
           error: r.outcome.error,
           path: r.outcome.steps.map((s) => `${s.chosenId} (${s.options} opts${s.confidence !== undefined ? `, p=${s.confidence.toFixed(2)}` : ''}, ${Math.round(s.latencyMs)} ms)`)

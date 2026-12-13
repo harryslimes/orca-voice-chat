@@ -13,7 +13,7 @@ const fx = JSON.parse(readFileSync(new URL('../eval/fixture-1.11.json', import.m
 test('seeds: the two GX10 decision servers, one nested (Qwen) and one flat (GLiDE)', () => {
   const [qwen, glide] = parseDecisionServers(SEED_DECISION_SERVERS)
   assert.deepEqual(qwen, { name: 'GX10 Qwen4-35B Decision', url: 'http://100.73.210.77:8094/v1', protocol: 'jev', menu: 'nested', options: 52, confirm: 0.6, key: '' })
-  assert.deepEqual(glide, { name: 'GX10 GLiDE-2B (Flide)', url: 'http://100.73.210.77:8103/v1', protocol: 'jev', menu: 'flat', options: 255, confirm: 0.6, key: '' })
+  assert.deepEqual(glide, { name: 'GX10 GLiDE-2B (Flide)', url: 'http://100.73.210.77:8103/v1', protocol: 'jev', menu: 'flat', options: 52, confirm: 0.6, key: '' })
   assert.equal(manifest.contributes.settings.find((s) => s.key === 'decisionServers')?.default, SEED_DECISION_SERVERS, 'the manifest seeds the same list')
 })
 
@@ -97,12 +97,13 @@ test('migrate at activation: the legacy settings are moved once, and the old key
   assert.equal(sets.filter(([k]) => k.startsWith('decision')).length, 0, 'a second activation moves nothing')
 })
 
-test('flat menu: one menu of the most used places, sized to the server, the rest by name or retrieval', () => {
-  const map = buildMap(fx.snapshot, fx.catalog, { strategy: 'flat', maxOptions: 255 })
+test('flat menu: one list of leaves at the server\'s max (52 for GLiDE-2B): the views, the recent places, then retrieval', () => {
+  const map = buildMap(fx.snapshot, fx.catalog, { strategy: 'flat', maxOptions: 52 })
   const root = map.nodes[map.rootId]
   assert.equal(root.kind, 'menu')
-  assert.ok((root.children ?? []).length <= 255 - 1 - (map.budget?.retrievalSlots ?? 0), 'room is kept for None and the shortcuts')
-  assert.ok((root.children ?? []).every((id) => map.nodes[id]?.kind === 'action'), 'every option is a place or an action')
+  assert.equal(map.style, 'flat')
+  assert.equal(map.budget?.maxOptions, 52)
+  assert.ok((root.children ?? []).length + 1 <= 52 - (map.budget?.retrievalSlots ?? 0), 'the root holds the stable and recent leaves; the rest are free slots for retrieval')
+  assert.ok((root.children ?? []).every((id) => map.nodes[id]?.kind === 'action'), 'every option is an action')
   assert.equal(Object.values(map.nodes).filter((n) => n.kind === 'menu').length, 1, 'no sub-menus')
-  assert.equal(map.budget?.maxOptions, 255)
 })

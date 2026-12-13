@@ -39,7 +39,7 @@ export type Screen = {
 }
 
 /** The tail's order: retrieved shortcuts, the pending answer, Undo, Go back. */
-export const tailRank = (id: string): number => (id === BACK_ID ? 3 : id.startsWith('undo:') ? 2 : id === ANSWER_MENU_ID ? 1 : 0)
+export const tailRank = (id: string): number => (id === BACK_ID ? 3 : id.startsWith('undo:') ? 2 : id === ANSWER_MENU_ID || id.startsWith('ans:') ? 1 : 0)
 /** A tail option that is not a retrieved shortcut. */
 const isControlTail = (id: string): boolean => tailRank(id) > 0
 

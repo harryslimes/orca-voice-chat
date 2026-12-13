@@ -32,16 +32,16 @@ const groupWeight = (g: Group, ctx: Ctx): number => {
  * any group with more items than `room` into alphabetical parts ("All workspaces: alpha to delta"),
  * so that every group can become a menu that fits.
  */
-export function normalize(g: Group, room: number, ctx: Ctx): Group {
+export function normalize(g: Group, room: number, ctx: Ctx, keepSingles = false): Group {
   const items: (string | Group)[] = []
   for (const it of g.items) {
     if (typeof it === 'string') {
       items.push(it)
       continue
     }
-    const n = normalize(it, room, ctx)
+    const n = normalize(it, room, ctx, keepSingles)
     if (n.items.length === 0) continue
-    items.push(n.items.length === 1 ? n.items[0] : n)
+    items.push(n.items.length === 1 && !keepSingles ? n.items[0] : n)
   }
   let out: Group = { ...g, items }
   while (out.items.length > room) out = splitParts(out, room, ctx)
@@ -156,13 +156,14 @@ export type Emitted = { nodes: NavNode[]; rootChildren: string[] }
  * not where. A fixed order keeps the decision server's prompt cache valid from turn to turn; since
  * the server's labels no longer depend on position (NAVMAP-BUDGET.md, "Label case"), nothing is lost.
  */
-export function emit(g: Group, room: (depth: number) => number, ctx: Ctx, depth = 0, nodes: NavNode[] = []): string[] {
-  const collapsed = chooseCollapsed(g, room(depth), ctx)
+export function emit(g: Group, room: (depth: number) => number, ctx: Ctx, depth = 0, nodes: NavNode[] = [], pureRoot = false): string[] {
+  // A pure root (evaluation only): every group of the root collapsed, so it holds groups and no leaves.
+  const collapsed = depth === 0 && pureRoot ? new Set(g.items.filter((x): x is Group => typeof x !== 'string')) : chooseCollapsed(g, room(depth), ctx)
   const shown = frontier(g, collapsed)
   const ordered = [...shown].sort((a, b) => labelOf(a, ctx).localeCompare(labelOf(b, ctx), 'en', { sensitivity: 'base' }) || idOf(a).localeCompare(idOf(b)))
   for (const x of ordered) {
     if (typeof x === 'string') continue
-    const children = emit(x, room, ctx, depth + 1, nodes)
+    const children = emit(x, room, ctx, depth + 1, nodes, pureRoot)
     nodes.push({ id: x.id, kind: 'menu', label: x.label, hint: x.hint, children, source: x.source })
   }
   return ordered.map(idOf)

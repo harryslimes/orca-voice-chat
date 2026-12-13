@@ -27,7 +27,7 @@ export const MAX_DECISION_OPTIONS = 256
 /** The seeds: the two decision servers on the GX10. Each is one model; GLiDE picks from one flat list. */
 export const SEED_DECISION_SERVERS = [
   'GX10 Qwen4-35B Decision = http://100.73.210.77:8094/v1 | protocol=jev | menu=nested | options=52 | confirm=0.6',
-  'GX10 GLiDE-2B (Flide) = http://100.73.210.77:8103/v1 | protocol=jev | menu=flat | options=255 | confirm=0.6'
+  'GX10 GLiDE-2B (Flide) = http://100.73.210.77:8103/v1 | protocol=jev | menu=flat | options=52 | confirm=0.6'
 ].join('\n')
 
 function hostOf(url: string): string {

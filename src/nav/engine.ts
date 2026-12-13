@@ -183,7 +183,9 @@ export async function rebuild(reason: string): Promise<NavMap> {
 export async function current(): Promise<{ map: NavMap; rebuiltBecause?: string }> {
   if (!map) map = (await orca.storage.get(MAP_KEY)) as NavMap | null
   catalog ??= findCatalog()
-  const why = staleness(map, { orcaVersion: version, catalogHash: catalog?.hash ?? '' })
+  // The menu style belongs to the decision server in use: a map built for the other style is stale.
+  const { server } = await activeDecision()
+  const why = staleness(map, { orcaVersion: version, catalogHash: catalog?.hash ?? '', style: server?.menu === 'flat' ? 'flat' : 'nested' })
   if (!why && map) return { map }
   return { map: await rebuild(why ?? 'no map'), rebuiltBecause: why ?? undefined }
 }

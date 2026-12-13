@@ -1,0 +1,461 @@
+{
+ "summary": {
+  "model": "GLiDE-2B",
+  "variant": "budget",
+  "fixture": "fixture",
+  "budget": {
+   "maxOptions": 52,
+   "retrievalSlots": 0
+  },
+  "retrieve": false,
+  "beam": null,
+  "maxMenuOptions": 52,
+  "extra": null,
+  "cases": 35,
+  "correct": 14,
+  "accuracy": 0.4,
+  "correctOneTurn": 14,
+  "errors": 0,
+  "meanSteps": 1.8571428571428572,
+  "meanStepsCorrect": 1.1428571428571428,
+  "maxStepOptions": 21,
+  "rootOptions": 6,
+  "recentSlots": 0,
+  "stepMs": {
+   "p50": 193,
+   "p90": 232,
+   "p95": 247,
+   "mean": 191
+  },
+  "style": "nested",
+  "stepsPerCommand": 1.8571428571428572,
+  "utteranceMs": {
+   "p50": 197,
+   "p90": 962
+  },
+  "cache": {
+   "inputTokens": 67124,
+   "cachedTokens": 0,
+   "hitPct": 0
+  }
+ },
+ "rows": [
+  {
+   "said": "um can you open the uh the file explorer",
+   "expected": "Toggle explorer sidebar",
+   "got": "Toggle explorer sidebar",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "menu:views (6 opts, p=0.83, 258 ms)",
+    "cmd:sidebar.explorer.toggle (21 opts, p=0.93, 257 ms)"
+   ]
+  },
+  {
+   "said": "show me the, uh, the git changes",
+   "expected": "Toggle source control sidebar",
+   "got": "Toggle source control sidebar",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "menu:views (6 opts, p=0.50, 223 ms)",
+    "cmd:sidebar.sourceControl.toggle (21 opts, p=0.92, 249 ms)"
+   ]
+  },
+  {
+   "said": "go back to where I was before",
+   "expected": "Back worktree history",
+   "got": "nav:back",
+   "ok": false,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "uh open the task list please",
+   "expected": "Tasks",
+   "got": "Tasks",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "I wanna see the ports like what's running on local host",
+   "expected": "Toggle ports sidebar",
+   "got": "Toggle ports sidebar",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "menu:views (6 opts, p=0.91, 219 ms)",
+    "cmd:sidebar.ports.toggle (21 opts, p=0.97, 247 ms)"
+   ]
+  },
+  {
+   "said": "search uh search in the files for",
+   "expected": "Toggle search sidebar",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (6 opts, p=0.55, 215 ms)"
+   ]
+  },
+  {
+   "said": "can you bring up the board the uh the kanban thing",
+   "expected": "Workspace board",
+   "got": "Workspace board",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "menu:views (6 opts, p=0.83, 245 ms)",
+    "cmd:workspace.openBoard (21 opts, p=0.97, 73 ms)"
+   ]
+  },
+  {
+   "said": "hide the side bar, the left one",
+   "expected": "Toggle workspaces sidebar",
+   "got": "Toggle workspaces sidebar",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "menu:views (6 opts, p=0.64, 204 ms)",
+    "cmd:sidebar.left.toggle (21 opts, p=0.99, 198 ms)"
+   ]
+  },
+  {
+   "said": "check the see eye the checks for this PR",
+   "expected": "Toggle checks sidebar",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (6 opts, p=0.72, 206 ms)"
+   ]
+  },
+  {
+   "said": "go to the, no wait, open the tasks",
+   "expected": "Tasks",
+   "got": "Tasks",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": [
+    "cmd:view.tasks (6 opts, p=0.97, 199 ms)"
+   ]
+  },
+  {
+   "said": "go to snow storm light",
+   "expected": "snomed/snowstorm-lite (master)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (6 opts, p=0.79, 182 ms)"
+   ]
+  },
+  {
+   "said": "take me to the uh pico pedia master branch",
+   "expected": "tools/picopedia (master)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (6 opts, p=0.61, 237 ms)"
+   ]
+  },
+  {
+   "said": "um open the audio book voice pipeline",
+   "expected": "voice/audiobook-voice-pipeline",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "error": "too many steps",
+   "path": [
+    "menu:here (6 opts, p=0.64, 193 ms)",
+    "menu:here (8 opts, p=0.88, 141 ms)",
+    "menu:here (8 opts, p=0.77, 230 ms)",
+    "menu:here (8 opts, p=0.65, 152 ms)",
+    "menu:here (8 opts, p=0.60, 232 ms)"
+   ]
+  },
+  {
+   "said": "switch to gemma twelve voice chat",
+   "expected": "voice/gemma12-voice-chat",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "error": "too many steps",
+   "path": [
+    "menu:here (6 opts, p=0.54, 196 ms)",
+    "menu:here (8 opts, p=0.73, 230 ms)",
+    "menu:here (8 opts, p=0.67, 152 ms)",
+    "menu:here (8 opts, p=0.62, 192 ms)",
+    "menu:here (8 opts, p=0.66, 196 ms)"
+   ]
+  },
+  {
+   "said": "uh open the lenny a project",
+   "expected": "misc/Lenia (master)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (6 opts, p=0.93, 140 ms)"
+   ]
+  },
+  {
+   "said": "go to the writing graph assistant the agentic graph view one",
+   "expected": "writing/ai-writing-graph-assistant (feat/agentic-graph-view)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "error": "too many steps",
+   "path": [
+    "menu:here (6 opts, p=0.55, 191 ms)",
+    "menu:here (8 opts, p=0.89, 195 ms)",
+    "menu:here (8 opts, p=0.82, 232 ms)",
+    "menu:here (8 opts, p=0.78, 154 ms)",
+    "menu:here (8 opts, p=0.80, 190 ms)"
+   ]
+  },
+  {
+   "said": "the um addressee identification branch",
+   "expected": "writing/ai-writing-graph-assistant (feature/addressee-identification)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (6 opts, p=0.59, 189 ms)"
+   ]
+  },
+  {
+   "said": "open the onyx runtime project",
+   "expected": "inference/onnx_runtime",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (6 opts, p=0.73, 191 ms)"
+   ]
+  },
+  {
+   "said": "go to plato's key",
+   "expected": "interpretability/platos-key",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "error": "too many steps",
+   "path": [
+    "menu:here (6 opts, p=0.30, 192 ms)",
+    "menu:here (8 opts, p=0.63, 195 ms)",
+    "menu:here (8 opts, p=0.51, 190 ms)",
+    "menu:here (8 opts, p=0.53, 198 ms)",
+    "menu:here (8 opts, p=0.56, 188 ms)"
+   ]
+  },
+  {
+   "said": "take me to the, um, refusal bypass, bypasser thing",
+   "expected": "research/refusal-bypasser",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (6 opts, p=0.43, 151 ms)"
+   ]
+  },
+  {
+   "said": "um open kubrick the video one",
+   "expected": "video/kubrick (main)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (6 opts, p=0.45, 188 ms)"
+   ]
+  },
+  {
+   "said": "go to the snow storm m c p server workspace",
+   "expected": "snowstorm-mcp",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "menu:chats (6 opts, p=0.37, 190 ms)",
+    "ctl:none (9 opts, p=0.49, 197 ms)"
+   ]
+  },
+  {
+   "said": "open L M eval harness",
+   "expected": "research/lm-evaluation-harness (main)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (6 opts, p=0.77, 189 ms)"
+   ]
+  },
+  {
+   "said": "the hybrid search one for snow med",
+   "expected": "snomed/snomed-hybrid-search (main)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (6 opts, p=0.88, 185 ms)"
+   ]
+  },
+  {
+   "said": "go to quen three point eight flash next testing",
+   "expected": "inference/qwen3-8-flash-next-testing",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "menu:chats (6 opts, p=0.41, 199 ms)",
+    "menu:here (9 opts, p=0.38, 192 ms)",
+    "menu:here (8 opts, p=0.39, 188 ms)",
+    "menu:chats (8 opts, p=0.35, 199 ms)",
+    "ctl:none (9 opts, p=0.37, 203 ms)"
+   ]
+  },
+  {
+   "said": "uh the catalog uh project survey",
+   "expected": "catalog/project-survey",
+   "got": "catalog/project-survey",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "rag lens, the new version",
+   "expected": "interpretability/raglens-new-version (main)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (6 opts, p=0.59, 195 ms)"
+   ]
+  },
+  {
+   "said": "medical embeddings please",
+   "expected": "medical-embeddings",
+   "got": "medical-embeddings",
+   "ok": true,
+   "asks": false,
+   "result": "action",
+   "path": []
+  },
+  {
+   "said": "open the governor branch chat",
+   "expected": "Orca governor branch (chat in ~)",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "error": "too many steps",
+   "path": [
+    "menu:chats (6 opts, p=0.99, 188 ms)",
+    "menu:chats (9 opts, p=0.89, 196 ms)",
+    "menu:chats (9 opts, p=0.91, 232 ms)",
+    "menu:chats (9 opts, p=0.89, 158 ms)",
+    "menu:chats (9 opts, p=0.91, 161 ms)"
+   ]
+  },
+  {
+   "said": "what's the weather like tomorrow",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (6 opts, p=0.97, 190 ms)"
+   ]
+  },
+  {
+   "said": "um tell the agent to run the tests again",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (6 opts, p=0.87, 192 ms)"
+   ]
+  },
+  {
+   "said": "so yeah I think that's, that's fine, thanks",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (6 opts, p=0.98, 190 ms)"
+   ]
+  },
+  {
+   "said": "uh open the haiku site workspace",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (6 opts, p=0.92, 192 ms)"
+   ]
+  },
+  {
+   "said": "go to the generation, um, the generation interface",
+   "expected": "generation-interface",
+   "got": "none",
+   "ok": false,
+   "asks": false,
+   "result": "none",
+   "error": "too many steps",
+   "path": [
+    "menu:chats (6 opts, p=0.58, 197 ms)",
+    "menu:chats (9 opts, p=0.52, 205 ms)",
+    "menu:chats (9 opts, p=0.36, 111 ms)",
+    "menu:chats (9 opts, p=0.39, 62 ms)",
+    "menu:chats (9 opts, p=0.49, 64 ms)"
+   ]
+  },
+  {
+   "said": "switch to the voice nav plugin spike",
+   "expected": "none",
+   "got": "none",
+   "ok": true,
+   "asks": false,
+   "result": "none",
+   "path": [
+    "ctl:none (6 opts, p=0.92, 197 ms)"
+   ]
+  }
+ ]
+}
