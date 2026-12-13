@@ -3,7 +3,7 @@
   "id": "voice-chat",
   "name": "Voice chat",
   "version": "0.1.0",
-  "description": "Talk to the focused workspace's chat through a headset; replies are spoken by an OpenAI-Realtime-compatible voice server.",
+  "description": "Talk to the focused workspace's chat through a headset; replies are spoken by an OpenAI-Realtime-compatible voice server. Optional, experimental: navigate Orca by voice (needs a decision server).",
   "engines": {
     "orca": ">=1.4.310"
   },
@@ -18,7 +18,19 @@
       "kind": "workspace:write"
     },
     {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "agent:launch"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
       "kind": "settings:own"
+    },
+    {
+      "kind": "secrets:own"
     },
     {
       "kind": "notifications:show"
@@ -40,71 +52,63 @@
       },
       {
         "id": "voice-chat.nav",
-        "title": "Voice chat: next turn is navigation"
+        "title": "Voice chat: next turn is navigation (experimental; needs Navigation on)"
       },
       {
         "id": "voice-chat.pinOn",
-        "title": "Voice panel: pin to new chat (Pin to <chat>: keep voice on this chat, e.g. pin to new chat in <workspace>; stop following focus)",
-        "callableByPlugins": true
+        "title": "Voice panel: pin to new chat (Pin to <chat>: keep voice on this chat, e.g. pin to new chat in <workspace>; stop following focus)"
       },
       {
         "id": "voice-chat.pinOff",
-        "title": "Voice panel: follow focus (unpin; voice talks to the focused workspace's chat)",
-        "callableByPlugins": true
+        "title": "Voice panel: follow focus (unpin; voice talks to the focused workspace's chat)"
       },
       {
         "id": "voice-chat.voiceOn",
-        "title": "Voice panel: turn voice on (start talking by voice)",
-        "callableByPlugins": true
+        "title": "Voice panel: turn voice on (start talking by voice)"
       },
       {
         "id": "voice-chat.voiceOff",
-        "title": "Voice panel: turn voice off (stop listening)",
-        "callableByPlugins": true
+        "title": "Voice panel: turn voice off (stop listening)"
       },
       {
         "id": "voice-chat.pushToTalk",
-        "title": "Voice panel: push to talk (press a key to talk)",
-        "callableByPlugins": true
+        "title": "Voice panel: push to talk (press a key to talk)"
       },
       {
         "id": "voice-chat.openMic",
-        "title": "Voice panel: open mic (automatic turn taking, no key)",
-        "callableByPlugins": true
+        "title": "Voice panel: open mic (automatic turn taking, no key)"
       },
       {
         "id": "voice-chat.patienceSnappy",
-        "title": "Voice panel: patience snappy (answer fast, may cut me off)",
-        "callableByPlugins": true
+        "title": "Voice panel: patience snappy (answer fast, may cut me off)"
       },
       {
         "id": "voice-chat.patienceNormal",
-        "title": "Voice panel: patience normal",
-        "callableByPlugins": true
+        "title": "Voice panel: patience normal"
       },
       {
         "id": "voice-chat.patiencePatient",
-        "title": "Voice panel: patience patient (wait through pauses)",
-        "callableByPlugins": true
+        "title": "Voice panel: patience patient (wait through pauses)"
       },
       {
         "id": "voice-chat.muteSpeech",
-        "title": "Voice panel: mute speech (stop reading replies aloud)",
-        "callableByPlugins": true
+        "title": "Voice panel: mute speech (stop reading replies aloud)"
       },
       {
         "id": "voice-chat.unmuteSpeech",
-        "title": "Voice panel: unmute speech (read replies aloud again)",
-        "callableByPlugins": true
+        "title": "Voice panel: unmute speech (read replies aloud again)"
       },
       {
         "id": "voice-chat.openPanel",
-        "title": "Voice panel: show the Voice panel (the voice controls in the right sidebar)",
-        "callableByPlugins": true
+        "title": "Voice panel: show the Voice panel (the voice controls in the right sidebar)"
       },
       {
         "id": "voice-chat.command",
-        "title": "Voice chat: command mode on or off (every turn is navigation)"
+        "title": "Voice chat: command mode on or off (experimental; every turn is navigation; needs Navigation on)"
+      },
+      {
+        "id": "voice-chat.navRebuild",
+        "title": "Voice chat: rebuild the navigation map (needs Navigation on)"
       }
     ],
     "keybindings": [
@@ -202,7 +206,7 @@
       {
         "key": "cliPath",
         "title": "Orca CLI",
-        "description": "Path to the orca CLI; empty to find it.",
+        "description": "Path to the orca CLI; empty to find it. Navigation also reads Orca's version and paired servers' workspaces with it.",
         "type": "string",
         "default": ""
       },
@@ -303,10 +307,10 @@
       },
       {
         "key": "navEnabled",
-        "title": "Navigation",
-        "description": "Turns that start with the wake word (\"Orca, go to the ports\") go to voice-nav and are never sent to the chat. Off: every turn goes to the chat.",
+        "title": "Navigation (experimental)",
+        "description": "Experimental, off by default; needs a decision server (Navigation: decision server URL). On: say where to go in Orca (\"Orca, open the ports\"); a turn that starts with the wake word is navigation and never goes to the chat. Off: nothing of navigation runs, and every turn goes to the chat.",
         "type": "boolean",
-        "default": true
+        "default": false
       },
       {
         "key": "navWakeWords",
@@ -316,18 +320,104 @@
         "default": "orca, orka, orcas, or ca, okra"
       },
       {
-        "key": "navCommand",
-        "title": "Navigation: command",
-        "description": "The voice-nav command a navigation turn runs, when Orca can run commands from plugins.",
+        "key": "decisionProtocol",
+        "title": "Navigation: decision protocol",
+        "description": "openai-json: a chat model behind an OpenAI-compatible API, forced to a JSON choice (the stand-in). jev: POST <URL>/decide with a Jev-style request, for a dedicated decision server.",
         "type": "string",
-        "default": "plugin:local.voice-nav/voice-nav.go"
+        "enum": [
+          "openai-json",
+          "jev"
+        ],
+        "default": "openai-json"
       },
       {
-        "key": "navDevFolder",
-        "title": "Navigation: voice-nav folder",
-        "description": "Folder of the voice-nav plugin, used when Orca can't run its command. Empty: navigation says it isn't available.",
+        "key": "decisionUrl",
+        "title": "Navigation: decision server URL",
+        "description": "Base URL, e.g. http://localhost:4000/v1 (LiteLLM) or http://gx10-224c:8094/v1 (a decision server on the GX10).",
+        "type": "string",
+        "default": "http://localhost:4000/v1"
+      },
+      {
+        "key": "decisionModel",
+        "title": "Navigation: decision model",
+        "description": "Model name the server knows.",
+        "type": "string",
+        "default": "deepseek-v4-flash"
+      },
+      {
+        "key": "decisionExtraBody",
+        "title": "Navigation: extra request fields (JSON)",
+        "description": "Merged into the OpenAI request, e.g. {\"reasoning_effort\":\"low\"}. Empty for none.",
         "type": "string",
         "default": ""
+      },
+      {
+        "key": "decisionTimeoutMs",
+        "title": "Navigation: decision timeout (ms)",
+        "description": "Per step.",
+        "type": "number",
+        "default": 20000
+      },
+      {
+        "key": "apiKeyName",
+        "title": "Navigation: API key variable",
+        "description": "Environment variable (or KEY= line in the key file) holding the API key. The plugin secret apiKey wins when set.",
+        "type": "string",
+        "default": "LITELLM_MASTER_KEY"
+      },
+      {
+        "key": "apiKeyFile",
+        "title": "Navigation: API key file",
+        "description": "A .env-style file to read the key from, e.g. /home/you/Projects/litellm/.env. Empty to use only the environment.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "maxOptions",
+        "title": "Navigation: options per step",
+        "description": "Options per decision question, controls included. The decision server labels options A-Z, a-z, so 52. Menus are collapsed by usage to fit (NAVMAP-BUDGET.md).",
+        "type": "number",
+        "default": 52
+      },
+      {
+        "key": "retrievalSlots",
+        "title": "Navigation: shortcut slots",
+        "description": "Root options kept for the best name matches of each request (retrieve-then-decide). 0 turns retrieval off. -1 for the default, a third of the options per step, at most 16.",
+        "type": "number",
+        "default": -1
+      },
+      {
+        "key": "beamBelow",
+        "title": "Navigation: unsure threshold",
+        "description": "When the decision model's confidence is below this and a menu is among its top three, ask once more over their contents. 0 turns it off. Needs a server that returns probabilities (decisionProtocol jev).",
+        "type": "number",
+        "default": 0
+      },
+      {
+        "key": "confirmBelow",
+        "title": "Navigation: confirm below",
+        "description": "A pick the decision model is less sure of than this asks first (\"Did you mean ...?\"). Irreversible actions always ask. 0 turns this off. Needs a server that gives confidence (decisionProtocol jev).",
+        "type": "number",
+        "default": 0.6
+      },
+      {
+        "key": "sayLanding",
+        "title": "Navigation: say where I landed",
+        "description": "Says \"Now in ...\" after a move to a workspace, chat, tab or Settings page, and \"Already there\" when asked for the place you are in. Off: a place move says nothing (failures still say what went wrong).",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "openWithoutChat",
+        "title": "Navigation: opening a workspace with no chat",
+        "description": "just open: only open it (the default). offer: open it and ask whether to start a chat there (say yes). start: open it and start a chat.",
+        "type": "string",
+        "enum": [
+          "open",
+          "offer",
+          "start"
+        ],
+        "default": "open"
       }
     ],
     "panels": [
@@ -342,6 +432,15 @@
     "events": [
       {
         "on": "workspace.changed"
+      },
+      {
+        "on": "workspace.created"
+      },
+      {
+        "on": "workspace.removed"
+      },
+      {
+        "on": "tab.changed"
       }
     ]
   }

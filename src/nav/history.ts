@@ -1,6 +1,6 @@
 // Navigation history: the places the person has been, so "go back" can take them there.
 //
-// A place is anything voice-nav can go to: a workspace (local or paired), a tab, a chat, a Settings
+// A place is anything navigation can go to: a workspace (local or paired), a tab, a chat, a Settings
 // page or a project. The stack holds them newest first, and `pos` is where the person is now.
 //
 //   - A place is recorded when the location changes (tab.changed, workspace.changed) and after a

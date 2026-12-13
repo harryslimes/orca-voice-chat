@@ -1,4 +1,4 @@
-// The panel <-> worker contract (and what `orca plugin dev request` can call).
+// The panel <-> worker contract for navigation (and what `orca plugin dev request` can call).
 import type { Catalog } from './catalog.ts'
 import type { NavMap, Snapshot } from './map.ts'
 import type { NavHistory } from './history.ts'
@@ -31,11 +31,11 @@ export type GoResult = Outcome & {
   choose?: { question: string; choices: string[] }
 }
 /**
- * What `voice-nav.go` and `nav.go` return (VN-1): the outcome, a sentence to speak, the target,
+ * What a navigation turn (navGo) and `nav.go` return (VN-1): the outcome, a sentence to speak, the target,
  * the decision steps and the time. Also carries the legacy fields (result, label, blocked, note, error).
  */
 export type NavReply = {
-  /** 'confirm': said is the question, and the next turn answers it (voice-chat must route that turn here, see README). 'cancelled': a pending confirmation was dropped. */
+  /** 'confirm': said is the question, and the next turn answers it (the nav gate routes that turn here, see README). 'cancelled': a pending confirmation was dropped. */
   outcome: 'went' | 'none' | 'blocked' | 'error' | 'confirm' | 'cancelled'
   /** What to say. Empty for a place move when "Say where I landed" is off. */
   said: string
@@ -67,7 +67,8 @@ declare module 'orca' {
     'nav.perform': { input: { nodeId: string }; output: { performed: string } }
     /** Sets plugin settings (setup from the CLI: `orca plugin dev request . nav.configure --data '{...}'`). */
     'nav.configure': { input: Record<string, string | number | boolean>; output: { ok: true } }
-    'nav.debug': { output: { env: Record<string, string>; execPath: string } }
+    /** The view in front and the Settings page, as the history reads them. */
+    'nav.ui': { output: { view: string; settingsPage: string | null } }
     'nav.go': { input: { utterance: string; dryRun?: boolean }; output: NavReply }
   }
   interface PluginPanelEvents {

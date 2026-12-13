@@ -1,4 +1,4 @@
-// Decides whether a finished transcript is a navigation command (for voice-nav) or dictation (for
+// Decides whether a finished transcript is a navigation command (for navigation, src/nav/) or dictation (for
 // the chat). Pure: no I/O, so the rules are tested on their own. The user-facing rules are in the
 // README's Navigation section.
 
@@ -140,20 +140,8 @@ export function detectNav(transcript: string, opts: { wakeWords: string[]; armed
   return { nav: false, reason: 'wake word, then not a command' }
 }
 
-// What voice-nav's `nav.go` returns (its result, with the fields the spoken answer needs).
-// `pending`: an action voice-nav holds for a yes; `outcome` and `said` are set by voice-nav's reply
-// contract when it confirms or cancels (the fallback route passes them through).
+// A navigation answer: what happened, what to say, and the question a confirm waits on (nav/protocol.ts NavReply).
 export type NavPending = { id: string; question: string; expiresInMs: number }
-export type NavResult = {
-  result: 'action' | 'none' | 'error'
-  label?: string
-  blocked?: string
-  note?: string
-  error?: string
-  outcome?: NavOutcome
-  said?: string
-  pending?: NavPending
-}
 export type NavOutcome = 'went' | 'none' | 'blocked' | 'error' | 'confirm' | 'cancelled'
 export type NavAnswer = { outcome: NavOutcome; said: string; pending?: NavPending }
 
@@ -177,26 +165,13 @@ export function commandKeyAction(state: { session: boolean; commandMode: boolean
 export const COMMAND_MODE_ON = 'Command mode on'
 export const COMMAND_MODE_OFF = 'Command mode off'
 
-// Whether the turn after this outcome goes to voice-nav without a wake word: a confirm waits for a yes.
 // Whether a follow-up command may come without the wake word after this outcome is spoken (NAV_FOLLOW_MS):
-// any answer from voice-nav except a confirm (which arms the next turn) and a failure to reach it.
+// any navigation answer except a confirm (which arms the next turn) and a failure to reach it.
 export function opensFollowUp(outcome: NavOutcome): boolean {
   return outcome !== 'confirm' && outcome !== 'error'
 }
 
+// Whether the turn after this outcome is navigation without a wake word: a confirm waits for a yes.
 export function armsNextTurn(outcome: NavOutcome): boolean {
   return outcome === 'confirm'
-}
-
-// The spoken answer for a voice-nav result, and what happened. Nothing here reaches the chat.
-export function navAnswer(r: NavResult): NavAnswer {
-  if (r.outcome === 'confirm') return { outcome: 'confirm', said: r.said ?? r.pending?.question ?? '', pending: r.pending }
-  if (r.outcome === 'cancelled') return { outcome: 'cancelled', said: r.said ?? 'Cancelled' }
-  if (r.blocked) return { outcome: 'blocked', said: `Found ${r.label ?? 'it'}, but I can't go there: ${r.blocked}` }
-  if (r.result === 'action') {
-    const said = [`Now in ${r.label ?? 'there'}`, r.note].filter(Boolean).join('. ')
-    return { outcome: 'went', said }
-  }
-  if (r.result === 'none') return { outcome: 'none', said: "I couldn't find that." }
-  return { outcome: 'error', said: 'Navigation failed.' }
 }

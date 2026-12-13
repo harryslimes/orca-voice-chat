@@ -93,7 +93,7 @@ const plain = (s: string): string[] => normName(s).split(' ').filter((w) => w &&
 /**
  * A Voice panel control said with more after it: "Pinned to new chat in Governor Desk" is the panel's
  * "Pin to <chat>" switch, whose label carries the chat's name. When what was said starts with the short
- * name of exactly one safe "Voice panel:" command (two words or more), that command is the answer.
+ * name of exactly one safe "Voice panel:" control (two words or more), that command is the answer.
  */
 export function leadingPanelCommand(map: NavMap, utterance: string): string | null {
   let t = utterance.toLowerCase().replace(/[.,!?;:"]+/g, ' ').replace(FILLER, ' ').replace(/\s+/g, ' ').trim()
@@ -102,7 +102,7 @@ export function leadingPanelCommand(map: NavMap, utterance: string): string | nu
   const hits: string[] = []
   for (const id of leaves(map)) {
     const n = map.nodes[id]
-    if (!n?.action || n.action.type !== 'commands.execute' || !/^Voice panel:/.test(n.label) || riskOf(n.action).risk !== 'safe') continue
+    if (!n?.action || n.action.type !== 'voice.control' || !/^Voice panel:/.test(n.label) || riskOf(n.action).risk !== 'safe') continue
     const short = plain(n.label.replace(/^Voice panel:\s*/, '').replace(/\(.*$/, ''))
     if (short.length >= 2 && short.every((w, i) => said[i] === w)) hits.push(id)
   }

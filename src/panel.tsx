@@ -4,6 +4,7 @@ import { SETUP_MESSAGE } from './server'
 import type { BackendInfo, Device, SttModel, VoiceInfo, VoiceState } from './protocol'
 import { pickerValue } from './device-picker'
 import { activeServer, parseServerList, type ServerEntry } from './servers'
+import { navOn, navSection, navSetup } from './panel-nav'
 
 const voices = atom<VoiceInfo[]>([])
 const backendInfo = atom<BackendInfo[]>([])
@@ -179,6 +180,7 @@ function deviceOptions(list: Device[], setting: string, none: string) {
 
 export function setup(ctx: PanelContext): void {
   loadDevices()
+  navSetup(ctx)
   const str = (v: unknown) => (typeof v === 'string' ? v : '')
   const bool = (v: unknown) => v !== false
   const applyServers = (v: unknown) => set(serverList, parseServerList(str(v)))
@@ -302,8 +304,8 @@ export default function Panel() {
           </Box>
         ) : null}
         {isOn && read(notice) ? <Callout tone="warning">{read(notice)}</Callout> : null}
-        {isOn && read(navArmed) ? <Text size="sm">Navigation: the next turn is a command, not for the chat.</Text> : null}
-        {read(commandMode) ? <Text size="sm">Command mode: every turn is navigation. Press the command-mode key again or say “Orca, stop” to leave.</Text> : null}
+        {read(navOn) && isOn && read(navArmed) ? <Text size="sm">Navigation: the next turn is a command, not for the chat.</Text> : null}
+        {read(navOn) && read(commandMode) ? <Text size="sm">Command mode: every turn is navigation. Press the command-mode key again or say “Orca, stop” to leave.</Text> : null}
         {isOn && read(sttNotice) ? <Callout tone="warning">{read(sttNotice)}</Callout> : null}
         <Row gap="sm" wrap>
           <Button
@@ -474,6 +476,9 @@ export default function Panel() {
             ) : null}
         </Box>
       </Collapsible>
+
+      {/* Navigation (experimental): nothing of it shows while its setting is off (panel-nav.tsx). */}
+      {navSection()}
 
       {/* Last: it grows with what's said, and mustn't push the controls around. */}
       <Separator />

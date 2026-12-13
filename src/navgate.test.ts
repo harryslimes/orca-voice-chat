@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { armsNextTurn, commandKeyAction, detectNav, entersCommandMode, exitsCommandMode, navAnswer, navKeyAction, opensFollowUp, parseWakeWords, DEFAULT_WAKE_WORDS, NAV_FOLLOW_MS, NAV_LISTEN_MS } from './navgate'
+import { armsNextTurn, commandKeyAction, detectNav, entersCommandMode, exitsCommandMode, navKeyAction, opensFollowUp, parseWakeWords, DEFAULT_WAKE_WORDS, NAV_FOLLOW_MS, NAV_LISTEN_MS } from './navgate'
 
 const WORDS = parseWakeWords(DEFAULT_WAKE_WORDS)
 const NAV_VERBS = ['go', 'open', 'show', 'switch', 'take', 'jump', 'focus', 'close', 'hide', 'toggle', 'back', 'forward', 'next', 'previous', 'find', 'bring', 'maximize', 'minimize', 'restore', 'select', 'pick', 'approve', 'allow', 'deny', 'answer', 'undo', 'cancel', 'revert']
@@ -120,23 +120,6 @@ test('parseWakeWords drops blanks and duplicates, and lowercases', () => {
   assert.deepEqual(parseWakeWords('orca, or  ca'), ['orca', 'or ca'])
 })
 
-test('navAnswer: a move says where it went, with the note when there is one', () => {
-  assert.deepEqual(navAnswer({ result: 'action', label: 'snowstorm lite' }), { outcome: 'went', said: 'Now in snowstorm lite' })
-  assert.deepEqual(navAnswer({ result: 'action', label: 'Ports', note: 'Pick the chat tab there.' }), {
-    outcome: 'went',
-    said: 'Now in Ports. Pick the chat tab there.'
-  })
-})
-
-test('navAnswer: blocked, none and error', () => {
-  assert.deepEqual(navAnswer({ result: 'action', label: 'Ports', blocked: 'It is on the other server.' }), {
-    outcome: 'blocked',
-    said: "Found Ports, but I can't go there: It is on the other server."
-  })
-  assert.deepEqual(navAnswer({ result: 'none' }), { outcome: 'none', said: "I couldn't find that." })
-  assert.deepEqual(navAnswer({ result: 'error', error: 'boom' }), { outcome: 'error', said: 'Navigation failed.' })
-})
-
 // One test per case, so a failing phrase names itself.
 const NAV_CASES: [string, string][] = [
   ['Orca, go to snowstorm lite', 'go to snowstorm lite'],
@@ -177,31 +160,12 @@ for (const verb of NAV_VERBS) {
   test(`nav verb after the wake word: ${verb}`, () => assert.equal(idle(`Orca ${verb} it`).nav, true))
 }
 
-test('navAnswer: a confirm asks the question and keeps the pending action', () => {
-  const pending = { id: 'p1', question: 'Run Rename tab?', expiresInMs: 8000 }
-  assert.deepEqual(navAnswer({ result: 'action', outcome: 'confirm', said: 'Run Rename tab?', pending }), {
-    outcome: 'confirm',
-    said: 'Run Rename tab?',
-    pending
-  })
-  assert.deepEqual(navAnswer({ result: 'action', outcome: 'confirm', pending }), {
-    outcome: 'confirm',
-    said: 'Run Rename tab?',
-    pending
-  })
-})
-
-test('navAnswer: a cancelled says Cancelled unless voice-nav gave other words', () => {
-  assert.deepEqual(navAnswer({ result: 'none', outcome: 'cancelled' }), { outcome: 'cancelled', said: 'Cancelled' })
-  assert.deepEqual(navAnswer({ result: 'none', outcome: 'cancelled', said: 'Too late' }), { outcome: 'cancelled', said: 'Too late' })
-})
-
 test('only a confirm arms the next turn for a yes', () => {
   assert.equal(armsNextTurn('confirm'), true)
   for (const o of ['went', 'none', 'blocked', 'error', 'cancelled'] as const) assert.equal(armsNextTurn(o), false, o)
 })
 
-test('after a confirm, a yes with no wake word is a command for voice-nav', () => {
+test('after a confirm, a yes with no wake word is a navigation command', () => {
   assert.deepEqual(armed('yes'), { nav: true, utterance: 'yes', reason: 'armed' })
   assert.deepEqual(armed('no, cancel'), { nav: true, utterance: 'no, cancel', reason: 'armed' })
 })
@@ -227,7 +191,7 @@ test('the listen window is a real window', () => {
 })
 
 // With voice mode off, every turn the mic takes is a command: the wake word is optional.
-test('navigation on its own: a turn with no wake word is a command for voice-nav', () => {
+test('navigation on its own: a turn with no wake word is a navigation command', () => {
   const alone = (t: string) => detectNav(t, { wakeWords: WORDS, armed: true })
   assert.deepEqual(alone('show me the ports'), { nav: true, utterance: 'show me the ports', reason: 'armed' })
   assert.deepEqual(alone('Orca, go to snowstorm lite'), { nav: true, utterance: 'go to snowstorm lite', reason: 'armed' })

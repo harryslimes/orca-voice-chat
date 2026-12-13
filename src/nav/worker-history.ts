@@ -1,5 +1,5 @@
 // The worker's side of "go back" and "go forward": Orca's app history when the host has it (app-walk.ts,
-// backend.ts), else voice-nav's own stack of places (history.ts), kept from events and a poll of the view.
+// backend.ts), else navigation's own stack of places (history.ts), kept from events and a poll of the view.
 // Split out of worker.ts; initHistory gives it the host and the worker's map and perform.
 import type { OrcaWorkerApi } from 'orca/worker'
 import { VIEW_COMMANDS, type NavAction, type NavMap, type NavNode } from './map.ts'
@@ -153,7 +153,7 @@ export async function verifiedAlive(map: NavMap, h: NavHistory): Promise<Alive> 
 
 /**
  * Go back or forward, `cmd.steps` places: Orca's own history when the host has it (the arrows' history,
- * backend.ts), else voice-nav's stack (history.ts). Null when there is no place that way.
+ * backend.ts), else navigation's stack (history.ts). Null when there is no place that way.
  */
 export async function walkHistory(map: NavMap, cmd: HistoryCommand): Promise<{ performed: string; label: string } | null> {
   if (appHistoryUsable(orca.host.has)) return walkAppHistory(cmd)

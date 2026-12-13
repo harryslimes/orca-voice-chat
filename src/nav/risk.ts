@@ -1,4 +1,4 @@
-// The risk of everything voice-nav can do, in one place.
+// The risk of everything navigation can do, in one place.
 //
 //   safe          moves the view or opens, focuses or shows something. Nothing to undo, no confirmation.
 //   undoable      changes state, and undo.ts can record how to reverse it. No confirmation: the undo is the safety.
@@ -96,16 +96,6 @@ export const COMMAND_RISK: Record<string, CommandRisk> = {
   ...Object.fromEntries(TEST4_COMMANDS.map((id) => [id, { risk: 'safe' } as const]))
 }
 
-/**
- * Plugin commands known to be safe (a plugin command is irreversible otherwise): voice-chat's Voice panel
- * controls, each a setting switched one way that its opposite switches back.
- */
-export const SAFE_PLUGIN_COMMANDS: ReadonlySet<string> = new Set<string>(
-  ['pinOn', 'pinOff', 'voiceOn', 'voiceOff', 'pushToTalk', 'openMic', 'patienceSnappy', 'patienceNormal', 'patiencePatient', 'muteSpeech', 'unmuteSpeech', 'openPanel'].map(
-    (c) => `plugin:local.voice-chat/voice-chat.${c}`
-  )
-)
-
 export type RiskOf = { risk: Risk; why: string; reverse?: Reverse; sidebar?: boolean }
 
 /** An Orca palette command, by id: the table, else irreversible. */
@@ -143,7 +133,10 @@ export function riskOf(a: NavAction): RiskOf {
     case 'agent.respond':
       return { risk: 'irreversible', why: 'answers the agent: approving or denying is not undone' }
     case 'commands.execute':
-      return SAFE_PLUGIN_COMMANDS.has(a.command) ? { risk: 'safe', why: 'a plugin command that declares itself safe' } : { risk: 'irreversible', why: 'a plugin command: its effect is unknown' }
+      return { risk: 'irreversible', why: 'a plugin command: its effect is unknown' }
+    case 'voice.control':
+      // The Voice panel's own switches (voice-controls.ts): each sets one thing that its opposite sets back.
+      return { risk: 'safe', why: 'a Voice panel control; its opposite switches it back' }
     case 'commands.run':
       return orcaCommandRisk(a.action)
     case 'host.call':

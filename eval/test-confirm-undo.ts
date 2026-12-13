@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { type DecisionConfig, type DecisionRequest, type DecisionResponse } from '../src/nav/decide.ts'
 import { CONFIRM_MS, classifyTurn, doneFor, isOpen, openPending, questionFor, verdictOf, yesNoRequest } from '../src/nav/confirm.ts'
-import { COMMAND_RISK, riskOf, SAFE_PLUGIN_COMMANDS } from '../src/nav/risk.ts'
+import { COMMAND_RISK, riskOf } from '../src/nav/risk.ts'
 import { emptyJournal, isWalk, JOURNAL_LIMIT, popUndo, record, sidebarUndo, topEntry, undoLabel, WALK_MS, withUndo, type JournalEntry } from '../src/nav/undo.ts'
 import { emptyState, isUnsure, minConfidence, planTurn, type TurnState } from '../src/nav/turn.ts'
 import { placeConfidence, runnerUpOf } from '../src/nav/decide.ts'
@@ -86,7 +86,8 @@ await test('risk: classes for each kind of action', () => {
   assert.equal(act({ type: 'commands.run', action: 'some.future.delete' }), 'irreversible', 'an unclassified command asks first')
   assert.equal(act({ type: 'commands.execute', command: 'plugin:local.probe/probe.echo' }), 'irreversible', "another plugin's command asks first")
   assert.equal(act({ type: 'commands.execute', command: 'tab.close' }), 'undoable', 'an Orca command run by id is classed by the table')
-  assert.ok(!SAFE_PLUGIN_COMMANDS.has('plugin:local.probe/probe.echo'))
+  assert.equal(act({ type: 'commands.execute', command: 'plugin:local.voice-chat/voice-chat.muteSpeech' }), 'irreversible', 'a plugin command run by id asks first, even this plugin\'s own')
+  assert.equal(act({ type: 'voice.control', control: 'muteSpeech' }), 'safe', 'a Voice panel control, run in-process, goes at once')
 })
 
 await test('risk: a close reverses by reopening, and a move by the other move', () => {
@@ -320,10 +321,10 @@ await test('a safe pick that clearly leads every other place goes in one turn', 
   m.nodes['proj:p'] = node('proj:p', 'action', 'Project voice-chat', { action: { type: 'project.open', projectId: 'p' }, project: 'p' })
   m.nodes['ws:a'] = node('ws:a', 'action', 'voice-chat (master)', { action: { type: 'workspace.open', workspaceId: 'a' }, project: 'p' })
   const options = [
-    { key: 'o0', id: 'ws:a', text: '' },
-    { key: 'o1', id: 'proj:p', text: '' },
-    { key: 'o2', id: 'ws:ws1', text: '' },
-    { key: 'o3', id: CONTROL_NONE, text: '' }
+    { key: 'o0', id: 'ws:a', text: '', block: 'root' as const },
+    { key: 'o1', id: 'proj:p', text: '', block: 'root' as const },
+    { key: 'o2', id: 'ws:ws1', text: '', block: 'root' as const },
+    { key: 'o3', id: CONTROL_NONE, text: '', block: 'root' as const }
   ]
   const probs = { o0: 0.33, o1: 0.12, o2: 0.13, o3: 0.21 }
   assert.ok(Math.abs((placeConfidence(m, options, 'ws:a', probs).placeConfidence ?? 0) - 0.45) < 1e-9)

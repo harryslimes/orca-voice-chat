@@ -1365,20 +1365,6 @@
     "callable": true
    },
    {
-    "id": "plugin:local.voice-nav/voice-nav.go",
-    "title": "Voice nav: go to… (takes { utterance })",
-    "source": "plugin",
-    "pluginKey": "local.voice-nav",
-    "callable": true
-   },
-   {
-    "id": "plugin:local.voice-nav/voice-nav.rebuild",
-    "title": "Voice nav: rebuild navigation map",
-    "source": "plugin",
-    "pluginKey": "local.voice-nav",
-    "callable": false
-   },
-   {
     "id": "view.workspaces",
     "title": "Open Workspaces",
     "source": "orca",

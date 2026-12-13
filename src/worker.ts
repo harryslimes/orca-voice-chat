@@ -23,15 +23,11 @@ import { ActiveTabReader } from './activetab'
 import { describeDevices, listDevices } from './devices'
 import { lastReplySpeech, speechPieces } from './replay'
 import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
-import { COMMAND_MODE_OFF, COMMAND_MODE_ON, commandKeyAction, entersCommandMode, exitsCommandMode, DEFAULT_WAKE_WORDS, NAV_ARM_MS, NAV_FOLLOW_MS, NAV_LISTEN_MS, NAV_SPEAK_MAX_MS, NAV_UNAVAILABLE, armsNextTurn, detectNav, navAnswer, navKeyAction, opensFollowUp, parseWakeWords, type NavAnswer, type NavDecision, type NavOutcome, type NavResult } from './navgate'
+import { COMMAND_MODE_OFF, COMMAND_MODE_ON, commandKeyAction, entersCommandMode, exitsCommandMode, DEFAULT_WAKE_WORDS, NAV_ARM_MS, NAV_FOLLOW_MS, NAV_LISTEN_MS, NAV_SPEAK_MAX_MS, armsNextTurn, detectNav, navKeyAction, opensFollowUp, parseWakeWords, type NavAnswer, type NavDecision } from './navgate'
+import { NAV_OFF_REPLY, NAV_SETTING, navigationOn, navigationSettingChanged, requestNav, startNavigation, tellSpoken } from './navigation'
+import type { VoiceControl } from './nav/index.ts'
 
 const RATE = 24000
-// The voice-nav command the nav gate sends a navigation turn to, when the host can run commands.
-const DEFAULT_NAV_COMMAND = 'plugin:local.voice-nav/voice-nav.go'
-// Told when a confirm question has been spoken, so voice-nav's window for the yes starts then too.
-const NAV_SPOKEN_COMMAND = 'plugin:local.voice-nav/voice-nav.spoken'
-// How long a navigation turn may take before it's answered as unavailable.
-const NAV_TIMEOUT_MS = 5000
 // The answer is sent before its audio comes back: wait this long for the first of it before closing.
 const NAV_SPEAK_GRACE_MS = 1500
 const TAB_POLL_MS = 1000
@@ -125,8 +121,13 @@ export default function activate(api: OrcaWorkerApi): void {
   orca.commands.register('voice-chat.pin', async () => togglePin())
   orca.commands.register('voice-chat.nav', async () => navKey())
   orca.commands.register('voice-chat.command', async () => commandKey())
-  // The Voice panel's controls, by voice: callable by plugins, so voice-nav lists them ("Orca, pin to this chat").
+  // The Voice panel's controls: palette commands, and by voice when navigation is on ("Orca, pin to this chat").
   for (const [id, run] of Object.entries(PANEL_COMMANDS)) orca.commands.register(id, async () => run())
+  // Navigation (experimental, src/nav/): wired in now, started only when its setting is on.
+  startNavigation(api, {
+    cliPath: async () => cliPath(await setting('cliPath', '')),
+    controls: Object.fromEntries(Object.entries(PANEL_COMMANDS).map(([id, run]) => [id.replace(/^voice-chat\./, ''), run])) as Record<VoiceControl, () => Promise<string>>
+  })
   // An event, not a poll: Orca tells us each time focus moves, so an idle session costs nothing.
   orca.events.on('workspace.changed', ({ context }) => session?.focusChanged(context))
   orca.panels.handle('voice.talk', async () => ({ message: await talk() }))
@@ -141,6 +142,7 @@ export default function activate(api: OrcaWorkerApi): void {
     if (session && (key === 'patience' || key === 'turnTaking')) void session.applyTurnSettings()
     if (session && (key === 'acknowledge' || key.startsWith('ack'))) void session.loadAcks()
     if (session && key.startsWith('nav')) void session.loadNavSettings()
+    navigationSettingChanged(key)
     if (session && key === 'sttModel') void setting('sttModel', '').then((m) => session?.applySttModel(m))
     if (session && key === 'targetMode') void targetMode().then((m) => session?.setMode(m))
     if (session && (key === 'deviceMatch' || key === 'outputMatch' || key === 'echoCancellation')) {
@@ -153,12 +155,6 @@ export default function activate(api: OrcaWorkerApi): void {
   orca.panels.handle('voice.toggle', async () => toggle())
   orca.panels.handle('voice.state', async () => voiceState())
   orca.panels.handle('devices.list', async () => listDevices())
-  // Diagnostic: one navigation request the way a voice turn sends it, with no audio. Says how long it took.
-  orca.panels.handle('nav.try', async (input) => {
-    const t0 = Date.now()
-    const answer = await requestNav(cliPath(await setting('cliPath', '')), String((input as { utterance?: unknown } | undefined)?.utterance ?? ''))
-    return { ...answer, ms: Date.now() - t0 }
-  })
   orca.panels.handle('voice.replay', async () => ({ message: session ? await session.replay() : 'Voice is off' }))
   orca.panels.handle('voices.list', async () => {
     const current = await setting('voice', DEFAULT_VOICE)
@@ -387,6 +383,8 @@ async function talk(): Promise<string> {
 // The nav key: the next turn is a navigation command, not dictation. In push to talk it also
 // starts the turn, and the next press sends it. Starts voice mode if it is off, as the talk key does.
 async function navKey(): Promise<string> {
+  // Navigation off: the key does nothing (Orca's keybindings can't follow a setting).
+  if (!(await navigationOn())) return NAV_OFF_REPLY
   // In command mode every turn is navigation already.
   if (session?.inCommandMode()) return COMMAND_MODE_ON
   const action = navKeyAction({ voiceOn: session !== null, navOnly: session?.isNavOnly() ?? false })
@@ -408,7 +406,7 @@ async function navKey(): Promise<string> {
   }
 }
 
-// The Voice panel's controls as commands (callable by plugins: voice-nav offers them by voice). Each says what it did.
+// The Voice panel's controls as commands (and, with navigation on, by voice: nav/voice-controls.ts). Each says what it did.
 const setTo = async (key: string, value: string | boolean, said: string): Promise<string> => {
   await orca.settings.set(key, value)
   return said
@@ -443,6 +441,7 @@ const PANEL_COMMANDS: Record<string, () => Promise<string>> = {
 // until the key is pressed again or "Orca, stop" is said. Works with voice mode on or off; leaving it
 // returns to how voice mode was.
 async function commandKey(): Promise<string> {
+  if (!(await navigationOn())) return NAV_OFF_REPLY
   const action = commandKeyAction({ session: session !== null, commandMode: session?.inCommandMode() ?? false })
   if (action === 'exit') return session ? session.exitCommandMode() : COMMAND_MODE_OFF
   if (action === 'enter') return session ? session.enterCommandMode() : COMMAND_MODE_ON
@@ -529,62 +528,6 @@ function cliPath(configured: string): string {
   if (udp && existsSync(join(udp, 'linux-orca-cli-shim', 'orca'))) return join(udp, 'linux-orca-cli-shim', 'orca')
   const local = join(homedir(), '.local', 'bin', 'orca-ide')
   return existsSync(local) ? local : 'orca'
-}
-
-const NAV_OUTCOMES: NavOutcome[] = ['went', 'none', 'blocked', 'error', 'confirm', 'cancelled']
-
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`no answer in ${ms} ms`)), ms)
-  })
-  return Promise.race([p, late]).finally(() => clearTimeout(timer))
-}
-
-// The voice-nav reply inside what `commands.execute` answers: the host wraps it, so it is read from
-// `.result`. Null when there is no reply of the { outcome, said } shape there.
-export function navReplyFrom(answer: unknown): NavAnswer | null {
-  const reply = (answer as { result?: unknown } | null)?.result as { outcome?: unknown; said?: unknown; pending?: NavAnswer['pending'] } | undefined
-  if (typeof reply?.said !== 'string' || !NAV_OUTCOMES.includes(String(reply.outcome) as NavOutcome)) return null
-  // A confirm carries what to ask; kept only when it has the fields the question needs.
-  const p = reply.pending
-  const pending = p && typeof p.id === 'string' && typeof p.question === 'string' ? p : undefined
-  return { outcome: reply.outcome as NavOutcome, said: reply.said, ...(pending ? { pending } : {}) }
-}
-
-// Runs a navigation turn in voice-nav and returns what to say. The host's command when it has
-// `commands.execute`; otherwise the same dev request the voice-nav plugin's own tests send.
-async function requestNav(cli: string, utterance: string): Promise<NavAnswer> {
-  if (orca.host.has('commands.execute')) {
-    // Not in the typed host surface yet (host API 1.11): called by name.
-    const host = orca.host as unknown as { call(method: string, params: unknown): Promise<unknown> }
-    const command = await setting('navCommand', DEFAULT_NAV_COMMAND)
-    try {
-      const r = await withTimeout(host.call('commands.execute', { command, args: { utterance, source: 'voice-chat' } }), NAV_TIMEOUT_MS)
-      const reply = navReplyFrom(r)
-      if (reply) return reply
-      orca.log(`nav failed: commands.execute answered ${JSON.stringify(r).slice(0, 200)}`)
-    } catch (err) {
-      orca.log(`nav failed: ${String(err)}`)
-    }
-    return { outcome: 'error', said: NAV_UNAVAILABLE }
-  }
-  const folder = await setting('navDevFolder', '')
-  if (!folder) {
-    orca.log('nav failed: no commands.execute on this Orca, and navDevFolder is empty')
-    return { outcome: 'error', said: NAV_UNAVAILABLE }
-  }
-  try {
-    const out = await orcaJson<{ result: NavResult }>(
-      cli,
-      ['plugin', 'dev', 'request', folder, 'nav.go', '--data', JSON.stringify({ utterance }), '--timeout-ms', String(NAV_TIMEOUT_MS)],
-      NAV_TIMEOUT_MS + 1000
-    )
-    return navAnswer(out.result)
-  } catch (err) {
-    orca.log(`nav failed: ${String(err)}`)
-    return { outcome: 'error', said: NAV_UNAVAILABLE }
-  }
 }
 
 // ---------------------------------------------------------------- orca CLI
@@ -780,9 +723,9 @@ class VoiceSession {
   // Last model asked for on this connection; null until then. Stops the settings event and the
   // panel's apply (both fire for one pick) from sending it twice.
   private sttSent: string | null = null
-  // Navigation (VC-1): a turn that starts with the wake word goes to voice-nav, never to the chat.
-  // The navEnabled and navWakeWords settings, read at start and when they change.
-  private navOn = true
+  // Navigation (VC-1): a turn that starts with the wake word is navigation (src/nav/), never sent to the chat.
+  // The navEnabled ("Navigation (experimental)", off by default) and navWakeWords settings, read at start and when they change.
+  private navOn = false
   private navWords = parseWakeWords(DEFAULT_WAKE_WORDS)
   // Armed by "Orca." on its own or by the nav key: the next turn is a command. `until` is
   // Infinity in push to talk, where the arm lasts until that turn.
@@ -900,7 +843,7 @@ class VoiceSession {
     return this.commandMode
   }
 
-  // Sticky command mode: every turn goes to voice-nav until exitCommandMode.
+  // Sticky command mode: every turn is navigation until exitCommandMode.
   enterCommandMode(): string {
     this.commandMode = true
     this.clearListen()
@@ -1704,9 +1647,14 @@ class VoiceSession {
   }
 
   async loadNavSettings(): Promise<void> {
-    this.navOn = await setting('navEnabled', true)
+    this.navOn = await setting(NAV_SETTING, false)
     this.navWords = parseWakeWords(await setting('navWakeWords', DEFAULT_WAKE_WORDS))
-    if (!this.navOn) this.disarmNav()
+    if (this.navOn) return
+    // Turned off: nothing armed or open for navigation is left behind.
+    this.disarmNav()
+    this.navFollowUntil = 0
+    if (this.commandMode) this.exitCommandMode()
+    else if (this.navOnly) this.endNavOnly()
   }
 
   // Keeps the microphone open for one turn, then closes it if none comes.
@@ -1799,7 +1747,7 @@ class VoiceSession {
     return d.nav === false ? null : d
   }
 
-  // A navigation turn: voice-nav does it, and voice says the answer. Never sent to the chat.
+  // A navigation turn: navigation (src/nav/) does it, and voice says the answer. Never sent to the chat.
   private async onNavTurn(itemId: string, transcript: string, nav: GateDecision, shown: string): Promise<void> {
     const heard = transcript.trim()
     if (this.navOnly) this.clearListen()
@@ -1841,15 +1789,15 @@ class VoiceSession {
     this.navTiming = { heard: heardAt, stopped, asked: heardAt, answered, sent: Date.now(), said: r.said }
     postPanel('voice.heard', { itemId: shown, text: `${heard} → navigation: ${r.said}`, final: true, at: Date.now() })
     if (armsNextTurn(r.outcome)) {
-      // A confirm waits for a yes: the next turn goes to voice-nav with no wake word. Armed now, so a
+      // A confirm waits for a yes: the next turn is navigation with no wake word. Armed now, so a
       // yes said over the question counts, and again once the question has been spoken: the window
-      // is NAV_ARM_MS from then, in voice-chat and in voice-nav.
+      // is NAV_ARM_MS from then, in the gate and in navigation's pending question.
       if (this.navOnly) this.clearListen()
       else this.armNav()
       this.whenSpoken(seq, () => {
         if (this.navOnly) this.listenFor(NAV_ARM_MS)
         else if (this.navArmed) this.armNav()
-        if (r.pending) void this.tellSpoken(r.pending.id)
+        if (r.pending) void tellSpoken(r.pending.id)
         orca.log(`nav: question spoken, yes/no window open ${NAV_ARM_MS} ms`)
       })
       return
@@ -1890,17 +1838,6 @@ class VoiceSession {
     setTimeout(tick, 100)
   }
 
-  // Tells voice-nav the confirm question was spoken, so its window for the yes starts now.
-  private async tellSpoken(id: string): Promise<void> {
-    if (!orca.host.has('commands.execute')) return
-    const host = orca.host as unknown as { call(method: string, params: unknown): Promise<unknown> }
-    try {
-      await withTimeout(host.call('commands.execute', { command: NAV_SPOKEN_COMMAND, args: { id } }), NAV_TIMEOUT_MS)
-    } catch (err) {
-      orca.log(`nav: voice-nav not told the question was spoken: ${String(err)}`)
-    }
-  }
-
   // One line per navigation turn: where the time went, from the end of speech to the answer's first audio.
   private logNavTiming(): void {
     const t = this.navTiming
@@ -1910,12 +1847,12 @@ class VoiceSession {
     // An answer that was never spoken (muted, or cut off) has no timing; this audio is something else.
     if (now - t.sent > NAV_SPEAK_MAX_MS) return
     orca.log(
-      `nav timing: ${now - t.stopped} ms from end of speech to spoken answer (transcript ${t.heard - t.stopped} ms, voice-nav ${t.answered - t.asked} ms, speech ${now - t.sent} ms) "${t.said.slice(0, 50)}"`
+      `nav timing: ${now - t.stopped} ms from end of speech to spoken answer (transcript ${t.heard - t.stopped} ms, navigation ${t.answered - t.asked} ms, speech ${now - t.sent} ms) "${t.said.slice(0, 50)}"`
     )
   }
 
   private sendNav(utterance: string): Promise<NavAnswer> {
-    return requestNav(this.cli, utterance)
+    return requestNav(utterance)
   }
 
   // `shownAs`: the id the panel's Heard line has for this turn.

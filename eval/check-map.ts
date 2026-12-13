@@ -84,7 +84,7 @@ for (const cap of [52, 26]) {
   for (const t of fx11.snapshot.tabs ?? []) assert.ok(reach.has(`tab:${t.tabId}`), `tab ${t.label} is unreachable`)
   for (const pg of fx11.snapshot.pages ?? []) assert.ok(reach.has(`settings:${pg.id}`), `settings ${pg.id} is unreachable`)
   for (const c of fx11.snapshot.commands ?? []) {
-    if (c.source === 'plugin' && (!c.callable || c.pluginKey === 'local.voice-nav')) continue
+    if (c.source === 'plugin' && !c.callable && c.pluginKey !== 'local.voice-chat') continue
     assert.ok(reach.has(`cmd:${c.id}`), `command ${c.id} is unreachable`)
   }
   for (const w of fx11.snapshot.workspaces) assert.ok(reach.has(`ws:${w.id}`), `workspace ${w.name} is unreachable`)

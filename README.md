@@ -64,11 +64,19 @@ Talk to an [Orca](https://github.com/stablyai/orca) chat out loud and hear its r
   chat wherever you go. Pinned voice never starts a chat and plays every reply.
 - **Announce switch** set to `voice` says "Now talking to …" after a switch, once things are quiet.
 
-## Navigation
+## Navigation (experimental)
 
-Say a navigation command in the same breath as talking to the agent, and it goes to the voice-nav plugin, not
-the chat: "Orca, go to the snowstorm lite workspace". Voice says the answer ("Now in snowstorm lite", "I couldn't
-find that") and the chat receives nothing.
+**Off by default.** Turn on *Navigation (experimental)* in Settings → Plugins → Voice chat. It is experimental
+and needs a **decision server**: a model that picks one option from a list (*Navigation: decision protocol*
+`jev` with a server's URL, e.g. `http://decision-host:8094/v1`, or `openai-json` with an OpenAI-compatible
+chat model). While it is off, nothing of navigation runs: no navigation map is built, no decision server is
+asked, the wake word is dictation like any other word, the Voice panel shows nothing of it, and the two
+navigation keys (Ctrl+' and Ctrl+;) only answer "Navigation is off" (Orca's keybindings can't follow a
+setting, so the keys stay bound).
+
+With it on, say a navigation command in the same breath as talking to the agent and it is navigation, not a
+message to the chat: "Orca, go to the snowstorm lite workspace". Voice says the answer ("Now in snowstorm
+lite", "I couldn't find that") and the chat receives nothing.
 
 - **Wake word.** A turn that starts with "Orca" (or an alias in *Navigation: wake words*), followed by a comma,
   a full stop, or a navigation word (go, open, show, switch, take, jump, focus, close, hide, toggle, back,
@@ -80,26 +88,39 @@ find that") and the chat receives nothing.
   In push to talk it also starts the turn, and the next press sends it. With voice mode off it opens the
   microphone for one navigation turn, with no chat.
 - **Follow-ups.** For 6 seconds after a navigation answer has been spoken, a turn that starts with a navigation
-  word ("Open appearance", "and now show the ports") is navigation too, with no wake word or key. Anything else
-  is dictation, as is every turn after the 6 seconds.
-- **A question** ("Did you mean app settings?"): the next turn answers it, with no wake word, for 8 seconds from
-  when the question has been spoken (voice-chat tells voice-nav then, so its window starts then too).
+  word ("Open appearance", "and now show the ports") is navigation too, with no wake word or key.
 - **Command mode, Ctrl+;** (Cmd+; on a Mac; "Voice chat: command mode on or off"): every turn is navigation,
-  with no wake word, and nothing goes to a chat, until Ctrl+; again or "Orca, stop" ("stop navigation" and
-  "exit command mode" work too, with or without "Orca"). Voice says "Command mode on" and "Command mode off",
-  and the status bar says "Command mode" while it is on. It works with voice mode on or off; leaving it returns
-  to how voice mode was (off: the microphone closes).
-  With voice mode on, saying **"Orca, start"** enters it too ("Orca, command mode", "start navigation" and
-  "Orca, start command mode" also work); it is never sent to the chat. A bare "start" is dictation.
-- While armed, the status bar and panel say "Navigation".
-- Each decision is logged as `nav-gate: nav|dictation (reason) "first 60 characters"` in `orca plugin logs
-  voice-chat`. Use those lines to tune the wake words.
-- Each navigation turn logs `nav timing: N ms from end of speech to spoken answer (transcript, voice-nav,
-  speech)`: where the time went, from when the server heard the end of speech to the answer's first audio.
-- Settings: *Navigation* turns it on and off; *Navigation: wake words*; *Navigation: command* (the voice-nav
-  command); *Navigation: voice-nav folder* (the voice-nav plugin's folder, used while Orca can't run plugin commands).
-  With no way to reach voice-nav, navigation says "Navigation isn't available right now" and the chat receives
-  nothing.
+  with no wake word, and nothing goes to a chat, until Ctrl+; again or "Orca, stop". With voice mode on,
+  **"Orca, start"** enters it too. The status bar says "Command mode" while it is on.
+- **The Voice panel** gets a *Navigation (experimental)* section: type what you'd say ("Where to?", with a dry
+  run that decides and does nothing), see where it went and the steps the decision model took, rebuild the
+  map, and switch *Say where I landed* or navigation itself off.
+
+### What it can reach
+
+A navigation map of the live app (`src/nav/map.ts`), rebuilt in the background when workspaces, focus or tabs
+change: workspaces (local and paired servers'), projects, the focused workspace's tabs, chats, Settings pages,
+the app's views, Orca's palette commands, and an approval the focused chat is waiting on. The decision model
+walks it one menu at a time; every menu fits the model's option budget ([docs/nav/NAVMAP-BUDGET.md](docs/nav/NAVMAP-BUDGET.md)).
+Some requests are answered by the words, before the model: "go back", "go back twice", "go forward" (Orca's own
+back/forward history when the host has `navigation.*`), exact names ("open activity"), "start a chat in X",
+"collapse X", "change theme to dark", and the Voice panel's own controls ("Orca, mute speech", "pin to this chat",
+"patience snappy"), which run in-process.
+
+- **Confirm and undo.** Every action has a risk class (`src/nav/risk.ts`). Safe moves run at once. Undoable ones
+  (toggles, tab moves, closing a tab) run and are journaled: "undo that" reverses the newest. Irreversible ones
+  (approving or denying an agent, renames, other plugins' commands) ask first, "Confirm: approve …?", and the next
+  turn answers it, with no wake word, within 8 seconds of the question being spoken: "yes", "confirm", "go ahead"
+  or "no", "cancel". A pick the model is unsure of (below *Navigation: confirm below*) asks too.
+- **Approvals by voice** need Orca's `agent.respond` and the permission it asks for (`agent:launch` on Orca with
+  host API 1.11; `agent:respond` on a host that has it). Without them no answer is offered.
+- **Already there**, **Say where I landed** (on by default: "Now in …"), and **opening a workspace with no chat**
+  (just open, offer a chat, or start one) are settings.
+
+Each turn logs `go "…" -> … (ms since asked: map, state, history, prompt, plan, act, saved)` and
+`nav timing: N ms from end of speech to spoken answer (transcript, navigation, speech)`, and each gate decision
+`nav-gate: nav|dictation (reason) "…"`, in `orca plugin logs voice-chat`. The design notes are in
+[docs/nav/SPIKE.md](docs/nav/SPIKE.md).
 
 ## Settings
 
@@ -122,6 +143,12 @@ once.
 | Acknowledge, and four phrase lists | The short phrase after you finish. |
 | Drop phantom words | Drops stray one- or two-word transcripts (see below). |
 | Orca CLI | Path to the `orca` CLI; empty to find it. |
+| Navigation (experimental) | Off by default. Voice navigation (see above). |
+| Navigation: wake words | What the transcriber may write for "Orca". |
+| Navigation: decision protocol, server URL, model, extra request fields, timeout | The decision server. `jev`: `POST <URL>/decide`. `openai-json`: an OpenAI-compatible chat model. |
+| Navigation: API key variable, API key file | For a server that needs a key (the plugin secret `apiKey` wins). |
+| Navigation: options per step, shortcut slots, unsure threshold, confirm below | How the map is cut into questions and when to ask first. |
+| Navigation: say where I landed, opening a workspace with no chat | What a move says and does. |
 
 ## Voice server protocol
 
@@ -191,6 +218,16 @@ much was removed.
 orca plugin dev load . --approve <fingerprint>   # Orca prints the fingerprint and what it grants
 orca plugin test .
 orca plugin dev reload .
+```
+
+Navigation's code is in `src/nav/` (`index.ts` is its entry; `src/navigation.ts` wires it into voice turns).
+Its specs and evaluation are offline scripts in `eval/`:
+
+```
+npm run nav:specs                                   # the map, budget, blocks, confirm and undo, history, exact names
+npm run nav:eval -- --url http://decision-host:8094/v1 --model Qwen4-35B-A3B-Decision   # the 1.11 fixture
+node --experimental-strip-types eval/confirm-undo.ts --url http://decision-host:8094/v1  # scripted confirm/undo turns
+orca plugin dev request . nav.go --data '{"utterance":"open settings","dryRun":true}'      # one typed turn (Navigation on)
 ```
 
 Types come from `orca plugin types .` (written to `.orca/`, not committed). The native audio helper is built from

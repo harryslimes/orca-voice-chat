@@ -1,6 +1,6 @@
 // Where "go back" and "go forward" are done. Orca's app history (host API 1.11+, feat/plugin-history:
 // navigation.back, navigation.forward, navigation.history) is used when the host has all three: the same
-// history as the titlebar arrows. Without it, voice-nav keeps its own stack of places (history.ts) as the
+// history as the titlebar arrows. Without it, navigation keeps its own stack of places (history.ts) as the
 // fallback. The switch is appHistoryUsable(), feature-detected on the host, so an older Orca uses the stack.
 import type { NavMap, NavNode } from './map.ts'
 import { withBackOption, BACK_ID } from './history.ts'

@@ -1,4 +1,4 @@
-// What voice-nav.go and nav.go answer (VN-1): the outcome, the sentence to speak, the target, the steps
+// What a navigation turn and nav.go answer (VN-1): the outcome, the sentence to speak, the target, the steps
 // and the time. Pure: the worker calls toReply once a turn is done.
 import type { GoResult, NavReply } from './protocol.ts'
 

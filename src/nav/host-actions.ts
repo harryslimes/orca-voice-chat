@@ -112,7 +112,7 @@ export function missingCommand(map: NavMap, utterance: string): string | null {
 }
 
 /**
- * What the words ask before any place is looked for: voice-nav's own panel, an action on a project or the
+ * What the words ask before any place is looked for: the Voice panel, an action on a project or the
  * theme, or a sidebar command the host does not have yet. The node to run, or what to say instead; null:
  * the words are none of these (turn.ts goes on to the shortcuts and the model; eval/run.ts reads it too).
  */

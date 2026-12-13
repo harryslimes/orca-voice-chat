@@ -1,5 +1,5 @@
 // Confirmation: an irreversible action, or a pick below the confidence threshold, does not run at
-// once. voice-nav says what it understood ("Confirm: run check for updates?") and keeps the action
+// once. Navigation says what it understood ("Confirm: run check for updates?") and keeps the action
 // pending for CONFIRM_MS. The next turn answers it: "confirm", "yes", "go ahead" or "cancel", "no",
 // "stop" by the words (confirm-words.ts), anything else by the decision model's yes or no. Yes runs it;
 // no, or a turn after the window, cancels it ("Cancelled"). A new request said instead runs (turn.ts).

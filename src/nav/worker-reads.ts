@@ -42,9 +42,20 @@ export function within<T>(p: Promise<T>, ms: number, fallback: T, onLate?: () =>
   return Promise.race([p, late]).finally(() => clearTimeout(timer))
 }
 
+/**
+ * Whether approvals can be answered by voice: the host has agent.respond, and the plugin holds the capability
+ * it needs. That is agent:respond on a host that has it, else agent:launch (Orca 1.11's agent.respond needs it).
+ * Feature-detected from the granted capabilities; a host that does not list them re-checks the call itself.
+ */
+export function canRespond(): boolean {
+  if (!orca.host.has('agent.respond' as never)) return false
+  const granted = (orca as { grantedCapabilities?: readonly string[] }).grantedCapabilities
+  return !granted || granted.includes('agent:respond') || granted.includes('agent:launch')
+}
+
 /** The approval or question the agent in the focused chat is waiting on, if any (live, per request). */
 export async function pendingAnswer(): Promise<{ orcaSessionId: string; chat: string; prompt: NavPrompt } | null> {
-  if (!orca.host.has('agent.pendingPrompt')) return null
+  if (!orca.host.has('agent.pendingPrompt') || !canRespond()) return null
   try {
     const tabs = await orca.host.call('tabs.list')
     const active = tabs.tabs.find((t) => t.active && t.kind === 'chat' && t.agentSessionId)

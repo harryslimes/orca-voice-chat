@@ -1,5 +1,5 @@
 // Performing a pick: a palette command (checking the sidebar first), a workspace, tab or chat, a new chat,
-// a Settings page, an answer to an agent, a host method (host.call). Split out of worker.ts.
+// a Settings page, an answer to an agent, a host method (host.call), a Voice panel control. Split out of worker.ts.
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { NavAction, NavNode } from './map.ts'
 import { runtimeEnvironment, type CliRunner } from './snapshot.ts'
@@ -7,6 +7,7 @@ import { openPending, type Pending } from './confirm.ts'
 import { hasNoChat, type OpenChat } from './open-chat.ts'
 import { RIGHT_TAB } from './undo.ts'
 import { hostCall } from './worker-history.ts'
+import { runVoiceControl } from './voice-controls.ts'
 
 /** A move that can't be made from here (another server): said, not an error. */
 export class Blocked extends Error {}
@@ -112,6 +113,12 @@ export async function perform(a: NavAction, utterance = ''): Promise<string> {
       return `answered ${a.optionId}`
     case 'undo':
       throw new Error('an undo is run by the turn (reverse), not by perform')
+    case 'voice.control': {
+      // The Voice panel's own controls, run in-process (voice-controls.ts): what they answer is said back.
+      const r = await runVoiceControl(a.control)
+      commandSaid = r.length <= 80 ? r : null
+      return `ran voice control ${a.control}`
+    }
     case 'host.call':
       // A host method the typings may not name yet (feat/test4-host): the turn checked the host has it.
       await hostCall(a.method, a.params)

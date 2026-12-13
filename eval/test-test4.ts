@@ -208,13 +208,13 @@ await check('group by, sort by, server groups and chats, named exactly', () => {
   }
 })
 
-// --- Point 14: voice-nav's own panel.
-await check('"open voice nav in the sidebar" opens voice-nav\'s own panel', async () => {
+// --- Point 14: voice-nav's own panel, now the Voice panel's Navigation section.
+await check('"open voice nav in the sidebar" opens the Voice panel', async () => {
   for (const u of ['open voice nav in the sidebar', 'Open voice nav in sidebar.', 'show the voice nav panel', 'voice nav panel', 'open voice navigation']) {
     const node = ownPanelNode(u)
     assert.ok(node, u)
     const a = node!.action
-    assert.deepEqual(a?.type === 'host.call' ? [a.method, a.params] : null, ['plugin.openPanel', { pluginKey: 'local.voice-nav', panelId: 'voice-nav' }], u)
+    assert.deepEqual(a?.type === 'host.call' ? [a.method, a.params] : null, ['plugin.openPanel', { pluginKey: 'local.voice-chat', panelId: 'voice' }], u)
   }
   for (const u of ['open voice chat', 'open the voice settings', 'voice panel: pin on']) assert.equal(ownPanelNode(u), null, u)
   const p = await turn('open voice nav in the sidebar')

@@ -141,7 +141,7 @@ async function planRequest(t: TurnInput, state: TurnState): Promise<Plan> {
   const cmd = historyCommand(t.utterance)
   if (cmd) return { kind: 'history', cmd, dry: !!t.dryRun, state }
 
-  // An action on a project, the theme, voice-nav's own panel, a sidebar command: by the words, never a place.
+  // An action on a project, the theme, the Voice panel, a sidebar command: by the words, never a place.
   const words = actionByWords(t, state)
   if (words) return words
 

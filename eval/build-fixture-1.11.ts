@@ -45,7 +45,8 @@ const snapshot = {
   chats: [...base.snapshot.chats, { workspaceId: focused, sessionId: chatSession, label: 'Voice mode chat' }],
   tabs,
   pages: capture.pages,
-  commands: capture.commands
+  // voice-nav is part of voice-chat now: its own commands are gone (they were never offered anyway).
+  commands: capture.commands.filter((c) => !c.id.startsWith('plugin:local.voice-nav/'))
 }
 
 const pending: Pending = {

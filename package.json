@@ -2,7 +2,9 @@
   "name": "voice-chat",
   "private": true,
   "scripts": {
-    "vendor": "node scripts/vendor-aec.mjs"
+    "vendor": "node scripts/vendor-aec.mjs",
+    "nav:specs": "for f in eval/check-map.ts eval/test-*.ts; do node --experimental-strip-types --no-warnings \"$f\" || exit 1; done",
+    "nav:eval": "node --experimental-strip-types --no-warnings eval/run.ts --protocol jev --fixture eval/fixture-1.11.json --variant budget --budget 52 --retrieve"
   },
   "dependencies": {
     "@ai-ecoverse/wasm-webrtc-audio-processing": "2.1.0-2"
