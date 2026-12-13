@@ -79,7 +79,9 @@ export function leafNodes(snap: Snapshot, catalog: Catalog) {
   const projectLeaf = new Map<string, string>()
   const newChatLeaf = new Map<string, string>()
   if (snap.modern) {
-    const withChat = new Set(snap.chats.map((c) => c.workspaceId).filter(Boolean))
+    // Each workspace with a chat, by its newest chat's time (0 when unknown).
+    const withChat = new Map<string | null, number>()
+    for (const c of snap.chats) if (c.workspaceId) withChat.set(c.workspaceId, Math.max(withChat.get(c.workspaceId) ?? 0, c.at ?? 0))
     for (const p of snap.projects) {
       const own = snap.workspaces.filter((w) => w.projectId === p.id)
       if (!own.length) continue
@@ -119,7 +121,9 @@ export function leafNodes(snap: Snapshot, catalog: Catalog) {
     }
   }
   const chatIds: string[] = []
-  for (const c of snap.chats) {
+  // Newest first (when known): "open the chat in X" takes the first of X's (shortcut.ts).
+  const byNewest = [...snap.chats].sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+  for (const c of byNewest) {
     // A chat tab of this workspace is its tab leaf: the same place, one option.
     const tab = tabLeafBySession.get(c.sessionId)
     if (tab) {

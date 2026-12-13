@@ -91,9 +91,18 @@ export const PAGE_ALIASES: Record<string, string> = {
   'project-settings': "this project's settings, repository settings"
 }
 
-/** A project's workspace to go to: one with a chat (an agent session), else the most recently active. */
-export function bestWorkspace(own: SnapWorkspace[], withChat: Set<string | null>): SnapWorkspace {
-  const recent = (a: SnapWorkspace, b: SnapWorkspace) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0)
+/** The checkout a project's other workspaces branch from: "main", "master" and the like. */
+export const isPrimaryCheckout = (w: SnapWorkspace): boolean => /^(main|master|develop|trunk)$/i.test(w.name) || (!!w.branch && w.name === w.branch && /^(main|master|develop|trunk)$/i.test(w.branch))
+
+/**
+ * A project's workspace to go to: one with a chat (an agent session), the most recently active of them, else
+ * the most recently active. `withChat` is a set of workspace ids, or their newest chat's time. On a tie (no
+ * times known: a paired server's rows), a worktree wins over the primary checkout, whose name says least.
+ */
+export function bestWorkspace(own: SnapWorkspace[], withChat: Set<string | null> | Map<string | null, number>): SnapWorkspace {
+  const chatAt = (w: SnapWorkspace): number => (withChat instanceof Map ? (withChat.get(w.id) ?? 0) : 0)
+  const recent = (a: SnapWorkspace, b: SnapWorkspace) =>
+    Math.max(chatAt(b), b.lastActivityAt ?? 0) - Math.max(chatAt(a), a.lastActivityAt ?? 0) || Number(isPrimaryCheckout(a)) - Number(isPrimaryCheckout(b))
   const chatted = own.filter((w) => withChat.has(w.id)).sort(recent)
   return chatted[0] ?? [...own].sort(recent)[0]
 }

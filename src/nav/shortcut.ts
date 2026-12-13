@@ -2,6 +2,7 @@
 // Pure: turn.ts uses it, and so does the offline evaluation (eval/run.ts), so both agree.
 //   - "home chat": a bot's home chat when there is one; with several, a question ("Did you mean A or B?").
 //   - "start a chat in X" / "new chat in X": a new chat in that workspace or project (agent.launch).
+//   - "open the chat in X": the chat already there (the newest, in the project's live workspace); never a new one.
 //   - a place named exactly (exact.ts), and a Voice panel control said with its chat's name.
 import { exactLeaf, leadingPanelCommand, leafNames, normName } from './exact.ts'
 import { leaves, type NavMap, type NavNode } from './map.ts'
@@ -28,6 +29,8 @@ export function shortcutFor(map: NavMap, utterance: string): Shortcut | null {
   if (home) return home
   const fresh = newChatShortcut(map, utterance)
   if (fresh) return { kind: 'node', node: fresh }
+  const chat = openChatShortcut(map, utterance)
+  if (chat) return { kind: 'node', node: chat }
   const id = exactLeaf(map, utterance) ?? exactLeaf(map, utterance, true) ?? exactLeaf(map, utterance, true, true) ?? leadingPanelCommand(map, utterance)
   return id ? { kind: 'node', node: map.nodes[id] } : null
 }
@@ -135,4 +138,61 @@ export function newChatShortcut(map: NavMap, utterance: string): NavNode | null 
   if (projects.length === 1) return pick(projects)
   const ws = byFull.length || byBracket.length ? (byFull.length ? byFull : byBracket) : byProject
   return pick(ws)
+}
+
+// ---- Existing chats ---------------------------------------------------------------------------
+
+/** "(open) the chat in X", "go to the session on X", "chat for X": a chat that is already there. */
+const OPEN_CHAT = /^(?:the |my |a |an )?(?:chat|session|agent|conversation)\s+(?:in|on|for|of|from)\s+(?:the )?(.+?)(?:\s+(?:project|workspace))?$/
+
+/**
+ * The place named, for "open the chat in X": a project (its live workspace, as its project leaf or its
+ * "New chat in" leaf chose it: the one with the newest chat) or a workspace. Null when the name fits none, or several.
+ */
+export function namedWorkspace(map: NavMap, want: string): { workspaceId: string; leafId: string | null } | null {
+  const projects = new Map<string, { workspaceId: string; leafId: string | null }>()
+  const byFull: string[] = []
+  const byBracket: string[] = []
+  const byProject: string[] = []
+  for (const id of leaves(map)) {
+    const n = map.nodes[id]
+    const a = n?.action
+    if (!n || !a) continue
+    if (id.startsWith('proj:') && a.type === 'workspace.open' && leafNames(map, id).includes(want)) projects.set(id.slice(5), { workspaceId: a.workspaceId, leafId: id })
+    else if (id.startsWith('new:') && !id.startsWith('new:ws:') && a.type === 'agent.launch' && normName(n.label.replace(/^New chat in /, '')) === want && !projects.has(id.slice(4))) {
+      projects.set(id.slice(4), { workspaceId: a.workspaceId, leafId: map.nodes[`ws:${a.workspaceId}`] ? `ws:${a.workspaceId}` : null })
+    }
+    if (!id.startsWith('ws:') || a.type !== 'workspace.open') continue
+    const names = workspaceNames(n.label)
+    if (names.full === want) byFull.push(id)
+    else if (names.bracket === want) byBracket.push(id)
+    else if (names.project === want) byProject.push(id)
+  }
+  if (projects.size === 1) return [...projects.values()][0]
+  if (projects.size > 1) return null
+  const ws = byFull.length || byBracket.length ? (byFull.length ? byFull : byBracket) : byProject
+  if (ws.length !== 1) return null
+  const a = map.nodes[ws[0]].action as { workspaceId: string }
+  return { workspaceId: a.workspaceId, leafId: ws[0] }
+}
+
+/**
+ * "Open the chat in tools/picopedia": the chat already in that project's live workspace (the newest first: the
+ * map lists chats newest first), or the workspace itself when it has none (no chat is started: only "new chat"
+ * starts one). Null when the words are not this, or name no single place.
+ */
+export function openChatShortcut(map: NavMap, utterance: string): NavNode | null {
+  const m = OPEN_CHAT.exec(bareWords(utterance))
+  if (!m) return null
+  const want = normName(m[1])
+  if (!want) return null
+  const place = namedWorkspace(map, want)
+  if (!place) return null
+  for (const n of Object.values(map.nodes)) {
+    const a = n.action
+    if (!a) continue
+    if (a.type === 'chat.open' && a.workspaceId === place.workspaceId) return n
+    if (a.type === 'tabs.activate' && a.workspaceId === place.workspaceId && /^chat tab\b/.test(n.hint ?? '')) return n
+  }
+  return place.leafId ? map.nodes[place.leafId] : null
 }

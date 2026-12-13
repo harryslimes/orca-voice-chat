@@ -6,7 +6,7 @@ export const MAP_SCHEMA = 1
 /** The recent block's cap (blocks in map.ts): at most this many workspaces and projects at the root. */
 export const RECENT_MAX = 8
 /** Bump when buildMap's output changes for the same inputs: stored maps then count as dirty. */
-export const GENERATOR_VERSION = 14
+export const GENERATOR_VERSION = 15
 /** Hard cap on options per question, controls included (Jev's reserved option tokens). */
 export const MAX_OPTIONS = 256
 /** The decision server labels options A-Z, a-z: 52 per question, controls included. */
@@ -109,7 +109,8 @@ export type SnapWorkspace = {
   elsewhere?: boolean
 }
 export type SnapTab = { tabId: string; kind: string; label: string; workspaceId: string; active: boolean; agentSessionId: string | null }
-export type SnapChat = { workspaceId: string | null; sessionId: string; label: string }
+/** `at`: when the chat was last active (the CLI's updatedAt), when known. */
+export type SnapChat = { workspaceId: string | null; sessionId: string; label: string; at?: number }
 export type SnapCommand = { id: string; title: string; source: 'orca' | 'plugin'; pluginKey: string | null; callable: boolean }
 export type SnapPage = { id: string; title: string; group: string | null }
 

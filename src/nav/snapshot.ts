@@ -35,7 +35,7 @@ export function runtimeEnvironment(): string | null {
   return envCache ?? null
 }
 
-type CliAgent = { orcaSessionId: string; kind: string; worktreeId?: string; title?: string; workspace?: string }
+type CliAgent = { orcaSessionId: string; kind: string; worktreeId?: string; title?: string; workspace?: string; updatedAt?: number }
 type EnvData = { w: CliWorktree[]; r: CliRepo[]; a: CliAgent[] }
 // Other servers' lists change rarely and an offline server costs a timeout: keep each for a minute.
 const envReads = new Map<string, { at: number; data: EnvData | null }>()
@@ -48,7 +48,9 @@ const ENV_TTL_MS = 60_000
  * workspace); the others are kept too, tagged with their server, so "take me to X" can say where
  * X is even though a plugin can't switch servers.
  */
-async function runtimeWorkspaces(run: CliRunner, focusedId: string | null, log: (m: string) => void): Promise<{ ws: SnapWorkspace[]; projects: { id: string; name: string }[]; chats: { workspaceId: string; sessionId: string; label: string }[] } | null> {
+export type CliChat = { workspaceId: string; sessionId: string; label: string; environment: string; at: number | null }
+
+async function runtimeWorkspaces(run: CliRunner, focusedId: string | null, log: (m: string) => void): Promise<{ ws: SnapWorkspace[]; projects: { id: string; name: string }[]; chats: CliChat[] } | null> {
   const read = async (env: string, fresh: boolean): Promise<EnvData | null> => {
     const hit = envReads.get(env)
     if (!fresh && hit && Date.now() - hit.at < ENV_TTL_MS) return hit.data
@@ -75,11 +77,11 @@ async function runtimeWorkspaces(run: CliRunner, focusedId: string | null, log: 
     log(`runtime workspaces: on screen ${shown ?? 'unknown'}; servers ${all.map((e) => `${e.name}${e.data ? `:${e.data.w.length}` : ':offline'}`).join(', ')}`)
     const ws: SnapWorkspace[] = []
     const projects: { id: string; name: string }[] = []
-    const chats: { workspaceId: string; sessionId: string; label: string }[] = []
+    const chats: CliChat[] = []
     for (const e of all) {
       if (!e.data) continue
       for (const a of e.data.a) {
-        if (a.kind === 'chat' && a.worktreeId) chats.push({ workspaceId: a.worktreeId, sessionId: a.orcaSessionId, label: a.title || a.workspace || 'Chat' })
+        if (a.kind === 'chat' && a.worktreeId) chats.push({ workspaceId: a.worktreeId, sessionId: a.orcaSessionId, label: a.title || a.workspace || 'Chat', environment: e.id, at: a.updatedAt ?? null })
       }
       const repoName = new Map(e.data.r.map((r) => [r.id, r.displayName]))
       for (const r of e.data.r) if (!projects.some((p) => p.id === r.id)) projects.push({ id: r.id, name: r.displayName })
@@ -129,11 +131,11 @@ async function legacySnapshot(orca: OrcaWorkerApi, orcaVersion: string, log: (m:
   // readContext can be null while a paired server's workspace is on screen; the profile still
   // records which workspace that is.
   const focusId = ctx?.workspaceId ?? readProfileValue('activeWorktreeId', log)
-  let cliChats: { workspaceId: string; sessionId: string; label: string }[] = []
+  let cliChats: SnapChat[] = []
   if (run) {
     const extra = await runtimeWorkspaces(run, focusId, log)
     if (extra) {
-      cliChats = extra.chats
+      cliChats = extra.chats.map(({ workspaceId, sessionId, label, at }) => ({ workspaceId, sessionId, label, ...(at ? { at } : {}) }))
       for (const w of extra.ws) if (!workspaces.some((x) => x.id === w.id)) workspaces.push(w)
       for (const p of extra.projects) if (!projects.some((x) => x.id === p.id)) projects.push(p)
     }
@@ -195,7 +197,13 @@ export async function readSnapshot(orca: OrcaWorkerApi, orcaVersion: string, log
   const projects = pl.projects.filter((p) => !p.hidden).map((p) => ({ id: p.id, name: p.name }))
   const focusId = ctx?.workspaceId
   const focusTabs = focusId ? await listTabs(orca, focusId) : []
-  const recent = [...workspaces].filter((w) => w.lastActivityAt).sort((a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0)).slice(0, RECENT_TAB_READS)
+  // Paired servers' workspaces: workspace.list gives them no status (no activity time) and tabs.list and
+  // agents.list see none of their chats (seen in the fifth live test: 141 of 142 rows without a time, no
+  // chats at all). The CLI lists both, per server: without them a project's live workspace can't be told.
+  const extra = run ? await runtimeWorkspaces(run, focusId ?? null, log) : null
+  if (extra) mergeRuntimeTimes(workspaces, extra)
+  // A paired server's tabs are not listed to a plugin; its chats come from the CLI (mergeRuntimeChats).
+  const recent = [...workspaces].filter((w) => w.lastActivityAt && !(extra && w.id.startsWith('runtime:'))).sort((a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0)).slice(0, RECENT_TAB_READS)
   const chats: SnapChat[] = []
   const seen = new Set<string>()
   const addChats = (tabs: SnapTab[]): void => {
@@ -209,19 +217,55 @@ export async function readSnapshot(orca: OrcaWorkerApi, orcaVersion: string, log
   for (let i = 0; i < recent.length; i += 8) {
     for (const tabs of await Promise.all(recent.slice(i, i + 8).map((w) => listTabs(orca, w.id)))) addChats(tabs)
   }
-  // Agents running now, which may sit in a workspace the tab reads above did not reach.
+  // Agents running now in the focused workspace (agents.list with no workspaceId lists only that one's).
   const agents = (await orca.host.call('agents.list').catch(() => null))?.agents ?? []
   for (const a of agents) {
     if (!a.sessionId || seen.has(a.sessionId)) continue
     seen.add(a.sessionId)
-    chats.push({ workspaceId: null, sessionId: a.sessionId, label: a.title || a.agent || 'Chat' })
+    chats.push({ workspaceId: focusId ?? null, sessionId: a.sessionId, label: a.title || a.agent || 'Chat' })
   }
+  if (extra) mergeRuntimeChats(workspaces, chats, seen, extra)
   // This plugin's Voice panel controls are offered whatever Orca says of them (voice-controls.ts).
   const commands = withVoiceControls(await orca.host.call('commands.list').then((r) => r.commands, () => undefined))
   const pages = await orca.host.call('settings.pages').then((r) => r.pages, () => undefined)
   const focused = ctx ? { ...ctx, workspaceId: ctx.workspaceId } : null
   if (focused?.workspaceId && !workspaces.some((w) => w.id === focused.workspaceId)) log(`focused workspace ${focused.workspaceId} is not in the list`)
   return { orcaVersion, modern: true, projects, workspaces, focused, chats, tabs: focusTabs, pages, commands }
+}
+
+// The CLI's view of the paired servers (CLI ids, per server) merged into the host's rows, whose ids are
+// "runtime:<server>|<CLI id>". Exported for tests.
+const hostRowOf = (workspaces: SnapWorkspace[]) => {
+  const byId = new Map(workspaces.map((w) => [w.id, w]))
+  return (env: string | undefined, id: string, path?: string): SnapWorkspace | undefined =>
+    byId.get(`runtime:${env}|${id}`) ?? (path ? workspaces.find((w) => w.path === path && w.id.startsWith(`runtime:${env}|`)) : undefined)
+}
+
+/** Activity times the host's rows lack, from the CLI's worktree lists. */
+export function mergeRuntimeTimes(workspaces: SnapWorkspace[], extra: { ws: SnapWorkspace[] }): void {
+  const hostRow = hostRowOf(workspaces)
+  for (const w of extra.ws) {
+    const row = hostRow(w.environment, w.id, w.path)
+    if (row && !row.lastActivityAt && w.lastActivityAt) row.lastActivityAt = w.lastActivityAt
+  }
+}
+
+/** The chats the host's reads missed, by the host's workspace id; `at` for the ones they found. */
+export function mergeRuntimeChats(workspaces: SnapWorkspace[], chats: SnapChat[], seen: Set<string>, extra: { ws: SnapWorkspace[]; chats: CliChat[] }): void {
+  const hostRow = hostRowOf(workspaces)
+  const cliWs = new Map(extra.ws.map((w) => [`${w.environment}|${w.id}`, w]))
+  for (const c of extra.chats) {
+    if (seen.has(c.sessionId)) {
+      // Known from a tab: keep it, but learn when it was last active.
+      const known = chats.find((x) => x.sessionId === c.sessionId)
+      if (known && c.at && !known.at) known.at = c.at
+      continue
+    }
+    const row = hostRow(c.environment, c.workspaceId, cliWs.get(`${c.environment}|${c.workspaceId}`)?.path)
+    if (!row) continue
+    seen.add(c.sessionId)
+    chats.push({ workspaceId: row.id, sessionId: c.sessionId, label: c.label, ...(c.at ? { at: c.at } : {}) })
+  }
 }
 
 async function listTabs(orca: OrcaWorkerApi, workspaceId: string): Promise<SnapTab[]> {
