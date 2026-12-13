@@ -6,6 +6,7 @@
 //
 // Budgeted maps (NAVMAP-BUDGET.md): --variant budget [--budget 52] [--slots 16] [--retrieve] [--beam 0.5]
 //   [--fixture eval/synthetic-300.json]  (a fixture with its own `cases` and `usage`)
+// Flat menus (flat-map.ts): --style flat [--budget 52|100|150|255]; retrieval is always on for a flat list.
 //
 // The API key comes from $LITELLM_MASTER_KEY, else the LITELLM_MASTER_KEY= line of $KEY_FILE.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -44,6 +45,7 @@ function flatten(map: NavMap): NavMap {
 }
 
 function mapFor(variant: string): NavMap {
+  if (arg('style') === 'flat') return buildMap(fixture.snapshot, fixture.catalog, { strategy: 'flat', maxOptions: Number(arg('budget', '52')), usage: fixture.usage, now: fixtureNow })
   if (variant === 'flat') return flatten(buildMap(fixture.snapshot, fixture.catalog, { strategy: 'legacy', now: 0 }))
   if (variant === 'nested16') return buildMap(fixture.snapshot, fixture.catalog, { strategy: 'legacy', maxOptions: 16, now: 0 })
   if (variant === 'nested') return buildMap(fixture.snapshot, fixture.catalog, { strategy: 'legacy', now: 0 })
@@ -69,7 +71,7 @@ const pct = (xs: number[], p: number): number => {
 }
 
 async function main(): Promise<void> {
-  const variant = arg('variant', 'nested')
+  const variant = arg('style') === 'flat' ? 'flat' : arg('variant', 'nested')
   const key =
     process.env.LITELLM_MASTER_KEY ||
     (process.env.KEY_FILE ? readFileSync(process.env.KEY_FILE, 'utf8').split('\n').find((l) => l.startsWith('LITELLM_MASTER_KEY='))?.split('=').slice(1).join('=').trim().replace(/^["']|["']$/g, '') : undefined)
@@ -82,7 +84,7 @@ async function main(): Promise<void> {
     extraBody: arg('extra') ? (JSON.parse(arg('extra')) as Record<string, unknown>) : undefined
   }
   const map = mapFor(variant)
-  const index = process.argv.includes('--retrieve') ? retriever(map) : undefined
+  const index = process.argv.includes('--retrieve') || map.style === 'flat' ? retriever(map) : undefined
   let maxMenu = 0
   for (const n of Object.values(map.nodes)) if (n.kind === 'menu') maxMenu = Math.max(maxMenu, (n.children?.length ?? 0) + (n.id === map.rootId ? 1 : 2))
   const rows: { said: string; expected: string | null; got: string | null; ok: boolean; asks: boolean; outcome: Outcome }[] = []
@@ -151,7 +153,10 @@ async function main(): Promise<void> {
     rootOptions: map.nodes.root.children!.length + 1,
     /** Recent workspaces and projects in the root's first menu (the recent block, map.ts). */
     recentSlots: map.recent?.length ?? 0,
-    stepMs: { p50: Math.round(pct(steps, 50)), p90: Math.round(pct(steps, 90)), mean: Math.round(steps.reduce((a, b) => a + b, 0) / (steps.length || 1)) },
+    stepMs: { p50: Math.round(pct(steps, 50)), p90: Math.round(pct(steps, 90)), p95: Math.round(pct(steps, 95)), mean: Math.round(steps.reduce((a, b) => a + b, 0) / (steps.length || 1)) },
+    /** The menu style the map was built in (nested or flat), and how many decision steps a command took on average. */
+    style: map.style ?? 'nested',
+    stepsPerCommand: rows.length ? rows.reduce((a, r) => a + r.outcome.steps.length, 0) / rows.length : 0,
     utteranceMs: { p50: Math.round(pct(totals, 50)), p90: Math.round(pct(totals, 90)) },
     /** The server's prompt-cache use over every question (usage.cached_input_tokens / input_tokens), when it reports them. */
     cache: cacheOf(rows.flatMap((r) => r.outcome.steps))

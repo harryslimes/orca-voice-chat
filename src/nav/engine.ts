@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { loadCatalog, typingsCandidates, type Catalog } from './catalog.ts'
 import type { DecisionConfig } from './decide.ts'
-import { buildMap, DEFAULT_OPTIONS, leaves, staleness, type NavMap } from './map.ts'
+import { buildMap, DEFAULT_OPTIONS, leaves, staleness, type MenuStyle, type NavMap } from './map.ts'
 import { retriever, type Retriever } from './retrieve.ts'
 import { recordUse, USAGE_KEY, type UsageStats } from './usage.ts'
 import type { MapSummary } from './protocol.ts'
@@ -107,6 +107,12 @@ export async function decisionConfig(): Promise<DecisionConfig> {
   }
 }
 
+/** Navigation: menu style. nested (default): budgeted groups (budget); flat: one list of leaves (flat-map.ts). */
+export async function menuStyle(): Promise<MenuStyle> {
+  return (await setting<string>('menuStyle', 'nested')) === 'flat' ? 'flat' : 'nested'
+}
+const menuStrategy = async (): Promise<'budget' | 'flat'> => ((await menuStyle()) === 'flat' ? 'flat' : 'budget')
+
 export function summary(m: NavMap, rebuiltBecause?: string): MapSummary {
   return { orcaVersion: m.orcaVersion, hostApi: m.hostApi, builtAt: m.builtAt, nodes: Object.keys(m.nodes).length, actions: leaves(m).length, rebuiltBecause, dirty: m.dirty }
 }
@@ -121,6 +127,7 @@ export async function rebuild(reason: string): Promise<NavMap> {
       const snap = await readSnapshot(orca, version, (m) => orca.log(m), run)
       const slots = await setting('retrievalSlots', -1)
       const next = buildMap(snap, catalog, {
+        strategy: await menuStrategy(),
         maxOptions: await setting('maxOptions', DEFAULT_OPTIONS),
         retrievalSlots: slots < 0 ? undefined : slots,
         usage: ((await orca.storage.get(USAGE_KEY).catch(() => null)) as UsageStats | null) ?? null
@@ -142,7 +149,7 @@ export async function rebuild(reason: string): Promise<NavMap> {
 export async function current(): Promise<{ map: NavMap; rebuiltBecause?: string }> {
   if (!map) map = (await orca.storage.get(MAP_KEY)) as NavMap | null
   catalog ??= findCatalog()
-  const why = staleness(map, { orcaVersion: version, catalogHash: catalog?.hash ?? '' })
+  const why = staleness(map, { orcaVersion: version, catalogHash: catalog?.hash ?? '', style: await menuStyle() })
   if (!why && map) return { map }
   return { map: await rebuild(why ?? 'no map'), rebuiltBecause: why ?? undefined }
 }

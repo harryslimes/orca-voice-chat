@@ -118,7 +118,7 @@ function subtreeWeight(nodes: Record<string, NavNode>, id: string, weight: (id: 
  * shown. A project's time is its newest workspace's; it stands for its live workspace (projectLeaf).
  * Returned sorted by name.
  */
-function recentLeaves(snap: Snapshot, projectLeaf: Map<string, string>, nodes: Record<string, NavNode>, taken: Set<string>, room: number): string[] {
+export function recentLeaves(snap: Snapshot, projectLeaf: Map<string, string>, nodes: Record<string, NavNode>, taken: Set<string>, room: number): string[] {
   if (room <= 0) return []
   const cands: { id: string; at: number }[] = []
   const newest = new Map<string, number>()

@@ -87,6 +87,9 @@ export function plausibleGroup(map: NavMap, menuId: string, offered: string[], u
   return null
 }
 
+/** A flat list's retrieval floor: any positive score (a match on some letters of a name). */
+const FLAT_FLOOR = 1e-9
+
 /** Retrieval shortcuts for the root: the best-ranked leaves not already there, in the free slots. */
 export function withShortcuts(map: NavMap, utterance: string, r: Retriever, minScore = 1.25, minRelative = 0.5): { map: NavMap; shortcuts: string[] } {
   const max = map.budget?.maxOptions ?? DEFAULT_OPTIONS
@@ -96,7 +99,8 @@ export function withShortcuts(map: NavMap, utterance: string, r: Retriever, minS
   if (free <= 0) return { map, shortcuts: [] }
   const backOffered = there.has(BACK_ID)
   const ranked = r.rank(utterance, free + there.size)
-  const floor = Math.max(minScore, minRelative * (ranked[0]?.score ?? 0))
+  // A flat list fills its free slots with the best matches that match at all (score above zero); the nested root keeps a floor.
+  const floor = map.style === 'flat' ? FLAT_FLOOR : Math.max(minScore, minRelative * (ranked[0]?.score ?? 0))
   // "New chat in <project>" only when a new chat or session is asked for.
   const wantsNew = /\bnew\b/i.test(utterance)
   const shortcuts = ranked

@@ -13,7 +13,7 @@ export const NAV_OFF_REPLY = `${NAV_OFF}: turn on Navigation (experimental) in S
 // How long a navigation turn may take before it's answered as unavailable.
 const NAV_TIMEOUT_MS = 5000
 // Settings the navigation map is built from: a change rebuilds it.
-const MAP_SETTINGS = new Set(['maxOptions', 'retrievalSlots', 'cliPath'])
+const MAP_SETTINGS = new Set(['maxOptions', 'retrievalSlots', 'menuStyle', 'cliPath'])
 
 let orca: OrcaWorkerApi
 

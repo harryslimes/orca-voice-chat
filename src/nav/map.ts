@@ -3,8 +3,9 @@
 // Catalog (generated from Orca's typings), so it can be tested and evaluated without Orca.
 import type { Catalog } from './catalog.ts'
 import { buildBudgetMap } from './map-budget.ts'
+import { buildFlatMap } from './map-flat.ts'
 import { leafNodes } from './map-leaves.ts'
-import { GENERATOR_VERSION, MAP_SCHEMA, MAX_OPTIONS, type BuildOptions, type NavMap, type NavNode, type NavPrompt, type Snapshot } from './map-types.ts'
+import { GENERATOR_VERSION, MAP_SCHEMA, MAX_OPTIONS, type MenuStyle, type BuildOptions, type NavMap, type NavNode, type NavPrompt, type Snapshot } from './map-types.ts'
 
 export * from './map-types.ts'
 export { APP_VIEW_IDS, COMMAND_LABELS, PAGE_ALIASES, VIEW_COMMANDS, bestWorkspace, slug, spokenName } from './map-names.ts'
@@ -12,6 +13,7 @@ export { OWN_PLUGIN } from './voice-controls.ts'
 
 export function buildMap(snap: Snapshot, catalog: Catalog, opts: BuildOptions = {}): NavMap {
   if ((opts.strategy ?? 'budget') === 'budget') return buildBudgetMap(snap, catalog, opts)
+  if (opts.strategy === 'flat') return buildFlatMap(snap, catalog, opts)
   const cap = Math.min(opts.maxOptions ?? MAX_OPTIONS, MAX_OPTIONS)
   const { nodes, add, commandIds, wsIds, projectName, here } = leafNodes(snap, catalog)
   const byProject = new Map<string, string[]>()
@@ -86,6 +88,11 @@ export function withAnswer(map: NavMap, chat: string, orcaSessionId: string, pro
     return id
   })
   if (!children.length) return map
+  if (map.style === 'flat') {
+    // No group in a flat list: the answers are the root's per-turn options (blocks.ts tailRank keeps them as controls).
+    const root = map.nodes[map.rootId]
+    return { ...map, nodes: { ...nodes, [map.rootId]: { ...root, children: [...children, ...(root.children ?? []).filter((c) => !children.includes(c))] } } }
+  }
   const verb = prompt.kind === 'approval' ? 'Approve or deny' : 'Answer'
   const label = `${verb}: ${prompt.title}`
   nodes['menu:answer'] = { id: 'menu:answer', kind: 'menu', label: label.length <= 90 ? label : `${label.slice(0, 89)}…`, hint: `the agent in ${chat || 'this chat'} is waiting`, children, source: 'live' }
@@ -117,8 +124,9 @@ export function enforceCap(map: NavMap, cap: number): void {
   }
 }
 
-/** Every action reachable from a menu, once each. */
+/** Every action reachable from a menu, once each. A flat map has no groups: from its root, every action is a leaf. */
 export function leaves(map: NavMap, from = map.rootId): string[] {
+  if (map.style === 'flat' && from === map.rootId) return Object.keys(map.nodes).filter((id) => map.nodes[id].kind === 'action')
   const seen = new Set<string>()
   const out: string[] = []
   const walk = (id: string): void => {
@@ -134,9 +142,10 @@ export function leaves(map: NavMap, from = map.rootId): string[] {
 }
 
 /** Why a stored map can't be used as is, or null when it can. */
-export function staleness(map: NavMap | null, current: { orcaVersion: string; catalogHash: string }): string | null {
+export function staleness(map: NavMap | null, current: { orcaVersion: string; catalogHash: string; style?: MenuStyle }): string | null {
   if (!map) return 'no map yet'
   if (map.schema !== MAP_SCHEMA || map.generator !== GENERATOR_VERSION) return 'map generator changed'
+  if ((map.style ?? 'nested') !== (current.style ?? 'nested')) return 'menu style changed'
   if (map.orcaVersion !== current.orcaVersion) return `Orca changed from ${map.orcaVersion} to ${current.orcaVersion}`
   if (map.catalogHash !== current.catalogHash) return 'Orca plugin API changed'
   if (map.dirty) return map.dirtyReason ?? 'marked dirty'

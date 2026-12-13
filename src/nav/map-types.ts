@@ -6,11 +6,15 @@ export const MAP_SCHEMA = 1
 /** The recent block's cap (blocks in map.ts): at most this many workspaces and projects at the root. */
 export const RECENT_MAX = 8
 /** Bump when buildMap's output changes for the same inputs: stored maps then count as dirty. */
-export const GENERATOR_VERSION = 13
+export const GENERATOR_VERSION = 14
 /** Hard cap on options per question, controls included (Jev's reserved option tokens). */
 export const MAX_OPTIONS = 256
 /** The decision server labels options A-Z, a-z: 52 per question, controls included. */
 export const DEFAULT_OPTIONS = 52
+/** The flat menu's cap (menu style flat): GLiDE-2B reads 255 options, labelled (A)..(Z), (AA).. (flat-map.ts). */
+export const FLAT_MAX_OPTIONS = 255
+/** How the menus are built: 'nested' (budgeted groups, the default) or 'flat' (one list of leaves, no groups: flat-map.ts). */
+export type MenuStyle = 'nested' | 'flat'
 
 export type NavAction =
   | { type: 'commands.run'; action: string }
@@ -69,6 +73,8 @@ export type NavMap = {
   nodes: Record<string, NavNode>
   /** Options per question, and how many of the root's are left free for per-utterance shortcuts. */
   budget?: { maxOptions: number; retrievalSlots: number }
+  /** The menu style the map was built in. Absent on a nested map. A flat map has no group nodes: every leaf is an action, and `leaves` reads them all from the root. */
+  style?: MenuStyle
   /**
    * The root's children that do not change from turn to turn (views, groups, pins), in display order.
    * Anything else the root holds is per turn (shortcuts, a pending answer, Undo, Go back) and is
@@ -127,8 +133,8 @@ export type NavPrompt = { promptId: string; kind: 'approval' | 'question'; title
 export type BuildOptions = {
   /** Options per menu, controls included (at most 256; default 52). */
   maxOptions?: number
-  /** 'budget' (default): budgeted collapse by usage. 'legacy': the spike's fixed shape. */
-  strategy?: 'budget' | 'legacy'
+  /** 'budget' (default, menu style nested): budgeted collapse by usage. 'flat': one list of leaves, no groups (flat-map.ts). 'legacy': the spike's fixed shape. */
+  strategy?: 'budget' | 'flat' | 'legacy'
   /** Root options kept free for the per-utterance retrieved shortcuts (budget only). */
   retrievalSlots?: number
   /** Frequent leaves repeated at the root when their group is collapsed (budget only). */

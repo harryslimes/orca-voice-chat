@@ -376,9 +376,17 @@
         "default": ""
       },
       {
+        "key": "menuStyle",
+        "title": "Navigation: menu style",
+        "description": "nested: menus of groups, collapsed by usage to fit the max (the default). flat: one question over one list of leaves, no groups: the views, the recent places, then the best name matches up to the max. Needs a server that reads long lists (GLiDE-2B: up to 255).",
+        "type": "string",
+        "enum": ["nested", "flat"],
+        "default": "nested"
+      },
+      {
         "key": "maxOptions",
-        "title": "Navigation: options per step",
-        "description": "Options per decision question, controls included. The decision server labels options A-Z, a-z, so 52. Menus are collapsed by usage to fit (NAVMAP-BUDGET.md).",
+        "title": "Navigation: max options",
+        "description": "Options per decision question, controls included: 52 for the Qwen decision server (labels A-Z, a-z), up to 255 for GLiDE-2B. Nested menus are collapsed by usage to fit (NAVMAP-BUDGET.md); a flat list is filled to this.",
         "type": "number",
         "default": 52
       },
