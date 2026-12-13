@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { readFileSync } from 'node:fs'
-import { answerOf, NAV_OFF_REPLY, NAV_SETTING } from './navigation'
+import { answerOf, NAV_NEEDS_NEWER_ORCA, NAV_OFF_REPLY, NAV_SETTING, navigationOn, navOffReply, startNavigation } from './navigation'
 import { buildMap } from './nav/map.ts'
 import { controlCommandId, VOICE_CONTROLS, voiceControlAction, withVoiceControls } from './nav/voice-controls.ts'
 import { riskOf } from './nav/risk.ts'
@@ -8,6 +8,8 @@ import type { Catalog } from './nav/catalog.ts'
 import type { SnapCommand, Snapshot } from './nav/map.ts'
 
 const manifest = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8')) as {
+  engines: { orca: string }
+  contributes: { events?: { on: string }[] }
   capabilities: { kind: string }[]
   contributes: { commands: { id: string; title: string; callableByPlugins?: boolean }[]; settings: { key: string; title: string; default: unknown }[] }
 }
@@ -63,5 +65,27 @@ test('the map runs the Voice panel controls in-process, whatever Orca lists, and
 })
 
 test('capabilities: only what voice and navigation use', () => {
-  assert.deepEqual(manifest.capabilities.map((c) => c.kind).sort(), ['agent:launch', 'agent:read', 'agent:respond', 'notifications:show', 'secrets:own', 'settings:own', 'storage:own', 'workspace:read', 'workspace:write'])
+  assert.deepEqual(manifest.capabilities.map((c) => c.kind).sort(), ['agent:launch', 'agent:read', 'notifications:show', 'secrets:own', 'settings:own', 'storage:own', 'workspace:read', 'workspace:write'])
+})
+
+// Why: stock Orca refuses a manifest that names a capability, event or host API newer than its engines.orca floor,
+// so the whole plugin would fail to load there. Navigation's 1.11 pieces are feature-detected at run time instead.
+test('manifest: loads on stock Orca 1.4.248, asking for nothing newer', () => {
+  assert.equal(manifest.engines.orca, '>=1.4.248')
+  assert.ok(!manifest.capabilities.some((c) => c.kind === 'agent:respond'))
+  assert.ok(!(manifest.contributes.events ?? []).some((e) => e.on === 'tab.changed'))
+})
+
+test('navigation: an Orca older than host API 1.11 keeps it off and says why', async () => {
+  const sets: [string, unknown][] = []
+  const old = {
+    api: { major: 1, minor: 10 },
+    log: () => {},
+    settings: { get: async () => true, set: async (key: string, value: unknown) => void sets.push([key, value]) }
+  }
+  startNavigation(old as never, { cliPath: async () => '', controls: {} as never })
+  assert.equal(navOffReply(), NAV_NEEDS_NEWER_ORCA)
+  assert.equal(await navigationOn(), false)
+  await new Promise((done) => setTimeout(done, 0))
+  assert.deepEqual(sets, [[NAV_SETTING, false]], 'the setting is turned off, so Settings does not show it on')
 })

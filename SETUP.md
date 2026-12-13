@@ -12,8 +12,9 @@ in Orca ("Orca, go to the ports", "Orca, open the voice chat tab"). This guide s
 | Voice server | Hears you and speaks the replies. Any server that implements the protocol in the README's [Voice server protocol](https://github.com/harryslimes/orca-voice-chat#voice-server-protocol) section. | Yours to run (e.g. the voice-harness project) |
 | Decision server | Picks one option from a menu for each navigation step. Runs the model behind navigation. | [harryslimes/qwen4-decision-serving](https://github.com/harryslimes/qwen4-decision-serving) runs on an NVIDIA box; see [A decision server on a Mac](#a-decision-server-on-a-mac) |
 
-You need Orca 1.4.310 or later with plugins on, a voice server, and a decision server. Voice chat works without
-navigation; navigation needs the decision server.
+You need Orca with plugins on, a voice server, and, for navigation, a decision server. Voice chat works on any Orca
+that runs the plugin (1.4.248 or later); navigation needs host API 1.11 (Orca 1.4.310 or later on the Orca Dev line)
+and the decision server, and stays off with "needs a newer Orca (host API 1.11)" below that.
 
 ## 1. Build and run the Orca fork as a second app
 

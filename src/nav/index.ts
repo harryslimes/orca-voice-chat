@@ -108,12 +108,6 @@ export function initNav(api: OrcaWorkerApi, h: NavHost): void {
     markDirty('focus or terminals changed')
     void recordLocation()
   })
-  // A tab opened, closed or moved changes the focused workspace's leaves (host API 1.11).
-  orca.events.on('tab.changed', () => {
-    if (!on) return
-    markDirty('tabs changed')
-    void recordLocation()
-  })
 }
 
 /** The Navigation setting changed (or was read at activation). Starting reads the CLI and builds the map in the background. */

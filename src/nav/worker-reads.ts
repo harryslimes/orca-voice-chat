@@ -43,15 +43,16 @@ export function within<T>(p: Promise<T>, ms: number, fallback: T, onLate?: () =>
 }
 
 /**
- * Whether approvals can be answered by voice: the host has agent.respond, and the plugin holds the capability
- * it needs. That is agent:respond (asked for in the manifest; Orca Dev fix/critical gates agent.pendingPrompt
- * and agent.respond on it), or agent:launch on an older host whose agent.respond needed that. Feature-detected
- * from the granted capabilities; a host that does not list them re-checks the call itself.
+ * Whether approvals can be answered by voice: the host has agent.respond, and the plugin holds agent:respond,
+ * which Orca Dev's fix/critical host gates agent.pendingPrompt and agent.respond on. The manifest does not ask
+ * for it: stock Orca does not know the capability and would refuse the whole plugin. So approvals are off
+ * until Orca offers an optional grant. Feature-detected from the granted capabilities; a host that does not
+ * list them re-checks the call itself.
  */
 export function canRespond(): boolean {
   if (!orca.host.has('agent.respond' as never)) return false
   const granted = (orca as { grantedCapabilities?: readonly string[] }).grantedCapabilities
-  return !granted || granted.includes('agent:respond') || granted.includes('agent:launch')
+  return !granted || granted.includes('agent:respond')
 }
 
 /** The approval or question the agent in the focused chat is waiting on, if any (live, per request). */

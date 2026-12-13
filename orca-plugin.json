@@ -3,9 +3,9 @@
   "id": "voice-chat",
   "name": "Voice chat",
   "version": "0.1.0",
-  "description": "Talk to the focused workspace's chat through a headset; replies are spoken by an OpenAI-Realtime-compatible voice server. Optional, experimental: navigate Orca by voice (needs a decision server).",
+  "description": "Talk to the focused workspace's chat through a headset; replies are spoken by an OpenAI-Realtime-compatible voice server. Optional, experimental: navigate Orca by voice (needs a newer Orca, host API 1.11, and a decision server).",
   "engines": {
-    "orca": ">=1.4.310"
+    "orca": ">=1.4.248"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
@@ -22,9 +22,6 @@
     },
     {
       "kind": "agent:launch"
-    },
-    {
-      "kind": "agent:respond"
     },
     {
       "kind": "storage:own"
@@ -311,7 +308,7 @@
       {
         "key": "navEnabled",
         "title": "Navigation (experimental)",
-        "description": "Experimental, off by default; needs a decision server (Navigation: decision server URL). On: say where to go in Orca (\"Orca, open the ports\"); a turn that starts with the wake word is navigation and never goes to the chat. Off: nothing of navigation runs, and every turn goes to the chat.",
+        "description": "Experimental, off by default. Needs a newer Orca (host API 1.11) and a decision server (Navigation: decision server URL); off on an older Orca. On: say where to go in Orca (\"Orca, open the ports\"); a turn that starts with the wake word is navigation and never goes to the chat. Off: nothing of navigation runs, and every turn goes to the chat.",
         "type": "boolean",
         "default": false
       },
@@ -441,9 +438,6 @@
       },
       {
         "on": "workspace.removed"
-      },
-      {
-        "on": "tab.changed"
       }
     ]
   }

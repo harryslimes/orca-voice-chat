@@ -24,7 +24,7 @@ import { describeDevices, listDevices } from './devices'
 import { lastReplySpeech, speechPieces } from './replay'
 import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
 import { COMMAND_MODE_OFF, COMMAND_MODE_ON, commandKeyAction, entersCommandMode, exitsCommandMode, DEFAULT_WAKE_WORDS, NAV_ARM_MS, NAV_FOLLOW_MS, NAV_LISTEN_MS, NAV_SPEAK_MAX_MS, armsNextTurn, detectNav, navKeyAction, opensFollowUp, parseWakeWords, type NavAnswer, type NavDecision } from './navgate'
-import { NAV_OFF_REPLY, NAV_SETTING, navigationOn, navigationSettingChanged, requestNav, startNavigation, tellSpoken } from './navigation'
+import { navOffReply, NAV_SETTING, navigationOn, navigationSettingChanged, requestNav, startNavigation, tellSpoken } from './navigation'
 import type { VoiceControl } from './nav/index.ts'
 
 const RATE = 24000
@@ -384,7 +384,7 @@ async function talk(): Promise<string> {
 // starts the turn, and the next press sends it. Starts voice mode if it is off, as the talk key does.
 async function navKey(): Promise<string> {
   // Navigation off: the key does nothing (Orca's keybindings can't follow a setting).
-  if (!(await navigationOn())) return NAV_OFF_REPLY
+  if (!(await navigationOn())) return navOffReply()
   // In command mode every turn is navigation already.
   if (session?.inCommandMode()) return COMMAND_MODE_ON
   const action = navKeyAction({ voiceOn: session !== null, navOnly: session?.isNavOnly() ?? false })
@@ -432,6 +432,8 @@ const PANEL_COMMANDS: Record<string, () => Promise<string>> = {
   'voice-chat.muteSpeech': () => setTo('muteSpeech', true, 'Speech muted'),
   'voice-chat.unmuteSpeech': () => setTo('muteSpeech', false, 'Speech on'),
   'voice-chat.openPanel': async () => {
+    // Why guarded: stock Orca has no plugin.openPanel; there the panel is opened from the right sidebar.
+    if (!orca.host.has('plugin.openPanel')) return 'Open the Voice panel from the right sidebar; this Orca cannot open it for you'
     await orca.host.call('plugin.openPanel', { pluginKey: 'local.voice-chat', panelId: 'voice' })
     return 'Voice panel open'
   }
@@ -441,7 +443,7 @@ const PANEL_COMMANDS: Record<string, () => Promise<string>> = {
 // until the key is pressed again or "Orca, stop" is said. Works with voice mode on or off; leaving it
 // returns to how voice mode was.
 async function commandKey(): Promise<string> {
-  if (!(await navigationOn())) return NAV_OFF_REPLY
+  if (!(await navigationOn())) return navOffReply()
   const action = commandKeyAction({ session: session !== null, commandMode: session?.inCommandMode() ?? false })
   if (action === 'exit') return session ? session.exitCommandMode() : COMMAND_MODE_OFF
   if (action === 'enter') return session ? session.enterCommandMode() : COMMAND_MODE_ON
@@ -1647,7 +1649,7 @@ class VoiceSession {
   }
 
   async loadNavSettings(): Promise<void> {
-    this.navOn = await setting(NAV_SETTING, false)
+    this.navOn = await navigationOn()
     this.navWords = parseWakeWords(await setting('navWakeWords', DEFAULT_WAKE_WORDS))
     if (this.navOn) return
     // Turned off: nothing armed or open for navigation is left behind.
