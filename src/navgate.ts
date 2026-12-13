@@ -39,6 +39,25 @@ export function parseWakeWords(setting: string): string[] {
   return [...new Set(words)]
 }
 
+// A wake word at the end: ", Orca" (after a comma, with or without a full stop) or "Orca." (after a word,
+// with its full stop). Returns the words before it, or null. The owner's "Open the voice chat workspace, Orca."
+// The utterance is checked for a nav verb by the caller; "tell the orca." has none, so it stays dictation.
+function beforeTrailingWakeWord(text: string, words: string[]): string | null {
+  for (const word of words) {
+    const alias = word.split(' ').join('\\s+')
+    const comma = new RegExp(`^(.+?)\\s*,\\s*${alias}[.!?]*$`, 'iu').exec(text)
+    if (comma) return comma[1]
+    const stop = new RegExp(`^(.+?)\\s+${alias}[.!?]+$`, 'iu').exec(text)
+    if (stop) return stop[1]
+  }
+  return null
+}
+
+// The text with a trailing wake word taken off, for an armed turn.
+function dropTrailingWakeWord(text: string, words: string[]): string {
+  return beforeTrailingWakeWord(text, words)?.replace(/[.,;:!?\s]+$/, '') ?? text
+}
+
 // The text after the wake word, or null when it doesn't start with one. The word has to end there:
 // "orca's" (possessive) and "orcas" when only "orca" is listed don't match.
 function afterWakeWord(text: string, words: string[]): string | null {
@@ -59,11 +78,17 @@ export function detectNav(transcript: string, opts: { wakeWords: string[]; armed
 
   // Armed, any turn is a command. A leading wake word is taken off, not required.
   if (opts.armed) {
-    const utterance = (rest ?? text).replace(LEAD_PUNCT, '').trim()
+    const utterance = dropTrailingWakeWord((rest ?? text).replace(LEAD_PUNCT, '').trim(), opts.wakeWords).trim()
     return utterance ? { nav: true, utterance, reason: 'armed' } : { nav: 'arm' }
   }
 
-  if (rest === null) return { nav: false, reason: 'no wake word' }
+  if (rest === null) {
+    const before = beforeTrailingWakeWord(text, opts.wakeWords)
+    const words = before?.trim() ?? ''
+    const verb = /^(\p{L}+)/u.exec(words)?.[1].toLowerCase()
+    if (verb && NAV_VERBS.has(verb)) return { nav: true, utterance: words.replace(/[.,;:!?\s]+$/, ''), reason: 'wake-word' }
+    return { nav: false, reason: 'no wake word' }
+  }
   if (PUNCT_AFTER.test(rest)) {
     const utterance = rest.replace(LEAD_PUNCT, '').trim()
     return utterance ? { nav: true, utterance, reason: 'wake-word' } : { nav: 'arm' }

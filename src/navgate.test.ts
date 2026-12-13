@@ -234,3 +234,39 @@ test('navigation on its own: a turn with no wake word is a command for voice-nav
   assert.deepEqual(alone('Orca.'), { nav: 'arm' })
   assert.equal(alone('   ').nav, false)
 })
+
+// The wake word said at the end of a command: the owner's "Open the voice chat workspace, Orca."
+test('a wake word at the end after a comma makes a navigation turn', () => {
+  assert.deepEqual(idle('Open the voice chat workspace, Orca.'), {
+    nav: true,
+    utterance: 'Open the voice chat workspace',
+    reason: 'wake-word'
+  })
+  assert.equal(navUtterance('Go to snowstorm lite, orca'), 'Go to snowstorm lite')
+  assert.equal(navUtterance('show the ports, Orka!'), 'show the ports')
+})
+
+test('a wake word at the end after a full stop makes a navigation turn', () => {
+  assert.equal(navUtterance('show the ports. Orca!'), 'show the ports')
+  assert.equal(navUtterance('switch to the governor chat. Orcas?'), 'switch to the governor chat')
+})
+
+test('a trailing wake word with no command word is dictation', () => {
+  assert.equal(idle('tell the orca.').nav, false)
+  assert.equal(idle('I think the orca plugin is broken.').nav, false)
+  assert.equal(idle('Open the ports Orca').nav, false)
+  assert.equal(idle("Open the ports, Orca's.").nav, false)
+})
+
+test('a leading wake word is still dictation when the command word is not first', () => {
+  assert.equal(idle('Orca has a bug in the plugin API').nav, false)
+  assert.equal(idle('Orca has a bug, Orca.').nav, false)
+})
+
+test('armed: a trailing wake word is taken off the utterance', () => {
+  assert.deepEqual(armed('Open the voice chat workspace, Orca.'), {
+    nav: true,
+    utterance: 'Open the voice chat workspace',
+    reason: 'armed'
+  })
+})

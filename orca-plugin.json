@@ -15,6 +15,9 @@
       "kind": "workspace:read"
     },
     {
+      "kind": "workspace:write"
+    },
+    {
       "kind": "settings:own"
     },
     {
