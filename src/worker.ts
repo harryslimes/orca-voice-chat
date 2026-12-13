@@ -87,7 +87,8 @@ const DEFAULT_SERVER = ''
 // Goes after the first thing said to a chat, not before: Orca names a new chat (and its tab) from
 // the first words of its first message, which would otherwise all be "[Voice mode: …".
 const VOICE_NOTE =
-  '[Voice mode: your replies are read aloud. Start with what I should hear: short and conversational. '
+  "[Voice mode: I'm speaking, so my words are transcribed and may have misheard bits; your replies are read aloud. "
+  + 'Start with what I should hear: short and conversational. '
   + 'Put anything detailed (lists, code, findings) after a line containing only ---; only the part above that line is read out.]'
 
 // Shared by every reply and every session: see reply.ts for why progress is not per reply.
