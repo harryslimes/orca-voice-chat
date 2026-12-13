@@ -324,7 +324,7 @@
         "title": "Navigation: decision servers",
         "description": "One per line: name = URL | protocol=jev or openai-json | menu=nested or flat | options=52 | confirm=0.6 | key=VARIABLE. Each server is one model; pick one in the Voice panel (Navigation). options: options per menu, controls included (flat: the one list); confirm: a pick less sure than this asks first; key: the variable holding its API key, empty for Navigation: API key variable.",
         "type": "string",
-        "default": "GX10 Qwen4-35B Decision = http://100.73.210.77:8094/v1 | protocol=jev | menu=nested | options=52 | confirm=0.6\nGX10 GLiDE-2B (Flide) = http://100.73.210.77:8103/v1 | protocol=jev | menu=flat | options=52 | confirm=0.6",
+        "default": "GX10 Qwen4-35B Decision = http://100.73.210.77:8094/v1 | protocol=jev | menu=nested | options=52 | confirm=0.6\nGX10 GLiDE-2B (Flide) = http://100.73.210.77:8103/v1 | protocol=jev | menu=flat | options=52 | confirm=0.6\nMac GLiDE-2B (Flide) = http://127.0.0.1:8103/v1 | protocol=jev | menu=flat | options=52 | confirm=0.6",
         "multiline": true
       },
       {

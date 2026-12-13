@@ -24,10 +24,12 @@ export const DEFAULT_DECISION_OPTIONS = 52
 export const DEFAULT_CONFIRM_BELOW = 0.6
 export const MAX_DECISION_OPTIONS = 256
 
-/** The seeds: the two decision servers on the GX10. Each is one model; GLiDE picks from one flat list. */
+/** The seeds: the two decision servers on the GX10 (Qwen nested, GLiDE flat) and GLiDE-2B on a Mac under Flide
+ *  (SETUP.md). Each is one model; GLiDE picks from one flat list. */
 export const SEED_DECISION_SERVERS = [
   'GX10 Qwen4-35B Decision = http://100.73.210.77:8094/v1 | protocol=jev | menu=nested | options=52 | confirm=0.6',
-  'GX10 GLiDE-2B (Flide) = http://100.73.210.77:8103/v1 | protocol=jev | menu=flat | options=52 | confirm=0.6'
+  'GX10 GLiDE-2B (Flide) = http://100.73.210.77:8103/v1 | protocol=jev | menu=flat | options=52 | confirm=0.6',
+  'Mac GLiDE-2B (Flide) = http://127.0.0.1:8103/v1 | protocol=jev | menu=flat | options=52 | confirm=0.6'
 ].join('\n')
 
 function hostOf(url: string): string {

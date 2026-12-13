@@ -10,10 +10,11 @@ const manifest = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.m
 }
 const fx = JSON.parse(readFileSync(new URL('../eval/fixture-1.11.json', import.meta.url), 'utf8')) as { snapshot: Snapshot; catalog: Catalog }
 
-test('seeds: the two GX10 decision servers, one nested (Qwen) and one flat (GLiDE)', () => {
-  const [qwen, glide] = parseDecisionServers(SEED_DECISION_SERVERS)
+test('seeds: the GX10 decision servers, one nested (Qwen) and one flat (GLiDE), and GLiDE on a Mac', () => {
+  const [qwen, glide, mac] = parseDecisionServers(SEED_DECISION_SERVERS)
   assert.deepEqual(qwen, { name: 'GX10 Qwen4-35B Decision', url: 'http://100.73.210.77:8094/v1', protocol: 'jev', menu: 'nested', options: 52, confirm: 0.6, key: '' })
   assert.deepEqual(glide, { name: 'GX10 GLiDE-2B (Flide)', url: 'http://100.73.210.77:8103/v1', protocol: 'jev', menu: 'flat', options: 52, confirm: 0.6, key: '' })
+  assert.deepEqual(mac, { name: 'Mac GLiDE-2B (Flide)', url: 'http://127.0.0.1:8103/v1', protocol: 'jev', menu: 'flat', options: 52, confirm: 0.6, key: '' })
   assert.equal(manifest.contributes.settings.find((s) => s.key === 'decisionServers')?.default, SEED_DECISION_SERVERS, 'the manifest seeds the same list')
 })
 
