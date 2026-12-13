@@ -87,7 +87,24 @@ once.
 | Announce switch | Silent, or say "Now talking to …". |
 | Acknowledge, and four phrase lists | The short phrase after you finish. |
 | Drop phantom words | Drops stray one- or two-word transcripts (see below). |
+| Only respond to my voice, Voice profile | Ignore other people's speech. Set up in the Voice panel (see below); the profile id is stored here. |
 | Orca CLI | Path to the `orca` CLI; empty to find it. |
+
+## Only respond to my voice
+
+If the voice server offers speaker verification (`GET /v1/capabilities` says so), the Voice panel has an
+*Only respond to my voice* section:
+
+- **Record my voice** reads a few sentences aloud for about 30 s (Stop ends it early) and uploads the clip. The
+  server says whether it was good, too short or noisy; only a good one is kept, as the profile.
+- **Test my voice** records 3 s and checks it against the profile: green for a match, red otherwise, with the
+  score. Test again as often as you like.
+- **Only respond to my voice** turns the filter on. Other people's speech is then not transcribed or sent to the
+  chat, and doesn't count as an interruption; *Ignored someone else* flashes when that happens.
+- **Delete voice profile** removes it from the server too.
+
+The recording is taken from the mic while voice is on, or from a mic opened just for the take while it's off.
+Profiles are stored on the voice server. Without the feature on the server, the section is hidden.
 
 ## Voice server protocol
 
@@ -100,6 +117,11 @@ relies on:
 | client → server | `external.reply.delta {item_id, delta}` / `external.reply.done {item_id}` | reply text to speak for a user turn |
 | server → client | `external.turn.cancelled {item_id}` | the user kept talking; a fuller transcript follows |
 | server → client | `external.reply.interrupted {item_id, heard}` | the user cut in |
+
+Speaker verification, when the server offers it: `POST /v1/speaker/profiles` (multipart `clip`, 16 kHz mono WAV),
+`GET` / `DELETE /v1/speaker/profiles/{id}`, `POST /v1/speaker/verify` (multipart `profile_id` and `clip`), and
+`session.update` with `speaker_filter: {profile_id, enabled}`. The server reports `input_audio_buffer.speaker_rejected
+{score}` for each segment it drops as someone else's.
 
 Also used: `GET /v1/audio/voices` and `GET /v1/audio/transcription-models` (both optional, for the pickers),
 `session.update` with `audio.input.transcription.model` to pick a model per connection (`session.created` /

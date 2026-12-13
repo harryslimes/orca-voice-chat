@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { findAnchor, newSpeech, OpeningGate, SpokenLedger, type ReadEntry } from './reply'
-import type { BackendInfo, VoiceInfo, VoiceState } from './protocol'
+import type { BackendInfo, SpeakerCaps, SpeakerPurpose, SpeakerState, VoiceInfo, VoiceState } from './protocol'
 import { parseSttModels, sttErrorNotice, sttModelInUse } from './stt'
 import { createAec3, createAudioBackend, type Aec3Canceller, type AudioBackend } from './audio'
 import { formatServerTest, formatServerTestError, serverSetupError } from './server'
@@ -19,6 +19,7 @@ import { TurnDiagnostics } from './diagnostics'
 import { judgeTurn, normalise, peakDbfs, phantomReason, SpeechClock, type Prior, type Segment, type Verdict } from './turnfilter'
 import { AecDump, dumpWanted } from './aecdump'
 import { activeServer, parseServerList } from './servers'
+import { ENROL_SECONDS, NO_SPEAKER_CAPS, SpeakerApi, TEST_SECONDS, resamplePcm16, speakerFilterUpdate } from './speaker'
 import { ActiveTabReader } from './activetab'
 import { describeDevices, listDevices } from './devices'
 import { lastReplySpeech, speechPieces } from './replay'
@@ -134,6 +135,7 @@ export default function activate(api: OrcaWorkerApi): void {
       deviceTimer = setTimeout(() => void session?.restartAudio(), 1000)
     }
     if (session && key === 'announceSwitch') void announceSwitch().then((v) => session?.setAnnounceSwitch(v))
+    if (key === 'speakerFilter' || key === 'speakerProfileId') void session?.sendSpeakerFilter()
   })
   orca.panels.handle('voice.toggle', async () => toggle())
   orca.panels.handle('voice.state', async () => voiceState())
@@ -175,6 +177,183 @@ export default function activate(api: OrcaWorkerApi): void {
   })
   orca.panels.handle('stt.apply', async ({ model }) => ({ live: (await session?.applySttModel(model)) ?? false }))
   orca.panels.handle('voice.apply', async ({ voice }) => ({ live: session?.setVoice(voice) ?? false }))
+  orca.panels.handle('speaker.state', async () => speakerState())
+  orca.panels.handle('speaker.record', async ({ purpose }) => {
+    const problem = await startTake(purpose).catch((err: unknown) => errorText(err))
+    return { ok: problem === null, message: problem ?? 'Recording' }
+  })
+  orca.panels.handle('speaker.stop', async () => {
+    if (!take) return { ok: false }
+    await finishTake()
+    return { ok: true }
+  })
+  orca.panels.handle('speaker.delete', async () => deleteProfile())
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
+// ---- Speaker verification ("Only respond to my voice") -------------------------------------
+// The server's answer on what it offers, by realtime URL. Refreshed each time a session connects.
+const speakerCapsByServer = new Map<string, SpeakerCaps>()
+
+async function speakerCapsFor(server: string, refresh = false): Promise<SpeakerCaps> {
+  if (!server) return NO_SPEAKER_CAPS
+  const known = speakerCapsByServer.get(server)
+  if (known && !refresh) return known
+  try {
+    const caps = await new SpeakerApi(server).capabilities()
+    speakerCapsByServer.set(server, caps)
+    return caps
+  } catch {
+    // Unreachable: keep what was known, else hide the feature until a connection says otherwise.
+    return known ?? NO_SPEAKER_CAPS
+  }
+}
+
+// One recording at a time: an enrolment (saved as the profile) or a test (checked against it).
+// Audio comes from the running voice session's mic, else from a mic opened for the take alone.
+type Take = {
+  purpose: SpeakerPurpose
+  startedAt: number
+  total: number
+  frames: Buffer[]
+  source: 'session' | 'own'
+  stopOwn: () => void
+}
+let take: Take | null = null
+let takeTimer: ReturnType<typeof setInterval> | null = null
+let takeStarting = false
+const PROGRESS_MS = 500
+// The mic's sample rate (RATE) is 24 kHz; profiles are 16 kHz.
+const PROFILE_RATE = 16000
+
+// Each mic frame goes to a take only from that take's own source, so a session that starts
+// mid-take doesn't double the audio.
+function takeMic(source: 'session' | 'own', frame: Buffer): void {
+  if (take?.source === source) take.frames.push(frame)
+}
+
+// While a take records from the session's mic, its frames don't go on to the server: the words read
+// aloud would otherwise come out as a turn in the chat.
+function takingSessionMic(): boolean {
+  return take?.source === 'session'
+}
+
+// Null when the take started; else why it can't.
+async function startTake(purpose: SpeakerPurpose): Promise<string | null> {
+  if (take || takeStarting) return 'Already recording'
+  const server = await serverInUse()
+  const missing = serverSetupError(server)
+  if (missing) return missing
+  if (!(await speakerCapsFor(server)).available) return "This server doesn't offer speaker verification"
+  if (purpose === 'test' && !(await setting('speakerProfileId', ''))) return 'Record your voice first'
+  takeStarting = true
+  try {
+    let source: 'session' | 'own' = 'session'
+    let stopOwn = (): void => undefined
+    if (!session) {
+      source = 'own'
+      const audio = createAudioBackend({ log: (m) => orca.log(m) })
+      audio.on('mic', (frame) => takeMic('own', frame))
+      audio.on('ended', (reason) => {
+        orca.log(`recording stopped: ${reason}`)
+        void finishTake()
+      })
+      await audio.start({ rate: RATE, device: await setting('deviceMatch', ''), outputDevice: await setting('outputMatch', '') })
+      stopOwn = () => audio.stop()
+    }
+    const total = (purpose === 'enrol' ? ENROL_SECONDS : TEST_SECONDS) * 1000
+    take = { purpose, startedAt: Date.now(), total, frames: [], source, stopOwn }
+    takeTimer = setInterval(() => {
+      const t = take
+      if (!t) return
+      const elapsed = Date.now() - t.startedAt
+      if (elapsed >= t.total) void finishTake()
+      else postPanel('speaker.progress', { purpose: t.purpose, elapsed, total: t.total })
+    }, PROGRESS_MS)
+    postPanel('speaker.progress', { purpose, elapsed: 0, total })
+    return null
+  } finally {
+    takeStarting = false
+  }
+}
+
+// Ends the take: uploads the clip (enrol or test) and posts what the server said.
+async function finishTake(): Promise<void> {
+  const t = take
+  if (!t) return
+  take = null
+  if (takeTimer) clearInterval(takeTimer)
+  takeTimer = null
+  t.stopOwn()
+  try {
+    const pcm = resamplePcm16(Buffer.concat(t.frames), RATE, PROFILE_RATE)
+    if (!pcm.length) throw new Error('No audio came from the microphone')
+    const api = new SpeakerApi(await serverInUse())
+    const clip = wav(pcm, PROFILE_RATE)
+    if (t.purpose === 'enrol') await enrolClip(api, clip, Math.round(pcm.length / (2 * PROFILE_RATE)))
+    else await testClip(api, clip)
+  } catch (err) {
+    postPanel('speaker.result', { purpose: t.purpose, ok: false, error: errorText(err) })
+  }
+}
+
+async function enrolClip(api: SpeakerApi, clip: Buffer, seconds: number): Promise<void> {
+  const made = await api.createProfile([clip])
+  if (made.quality !== 'good') {
+    // Not kept: a profile from a poor take would make the filter worse than none.
+    void api.deleteProfile(made.profileId).catch(() => undefined)
+    postPanel('speaker.result', { purpose: 'enrol', ok: true, quality: made.quality, message: made.message, seconds: made.seconds || seconds })
+    return
+  }
+  const old = await setting('speakerProfileId', '')
+  await orca.settings.set('speakerProfileId', made.profileId)
+  if (old && old !== made.profileId) void api.deleteProfile(old).catch(() => undefined)
+  postPanel('speaker.result', { purpose: 'enrol', ok: true, quality: 'good', message: made.message, seconds: made.seconds || seconds })
+}
+
+async function testClip(api: SpeakerApi, clip: Buffer): Promise<void> {
+  const profileId = await setting('speakerProfileId', '')
+  if (!profileId) throw new Error('Record your voice first')
+  const r = await api.verify(profileId, clip)
+  postPanel('speaker.result', { purpose: 'test', ok: true, match: r.match, score: r.score, threshold: r.threshold })
+}
+
+async function speakerState(): Promise<SpeakerState> {
+  const server = await serverInUse()
+  const profileId = await setting('speakerProfileId', '')
+  const caps = await speakerCapsFor(server)
+  // Only a server that says the profile is gone counts as gone.
+  const saved = caps.available && profileId ? await new SpeakerApi(server).hasProfile(profileId).catch(() => true) : !!profileId
+  return {
+    available: caps.available,
+    minEnrolSeconds: caps.minEnrolSeconds,
+    enrolSeconds: ENROL_SECONDS,
+    testSeconds: TEST_SECONDS,
+    profileId,
+    saved,
+    filterOn: await setting('speakerFilter', false),
+    recording: take?.purpose ?? null
+  }
+}
+
+// Removes the profile from the server, then forgets it and turns the filter off. If the server
+// can't be reached the profile is kept, so a second try can still delete it.
+async function deleteProfile(): Promise<{ ok: boolean; message: string }> {
+  if (take) return { ok: false, message: 'Wait for the recording to finish' }
+  const id = await setting('speakerProfileId', '')
+  if (id) {
+    try {
+      await new SpeakerApi(await serverInUse()).deleteProfile(id)
+    } catch (err) {
+      return { ok: false, message: `Couldn't delete it from the server: ${errorText(err)}. The profile is still set.` }
+    }
+  }
+  await orca.settings.set('speakerFilter', false)
+  await orca.settings.set('speakerProfileId', '')
+  return { ok: true, message: 'Voice profile deleted' }
 }
 
 async function ackList(kind: AckKind): Promise<string[]> {
@@ -285,7 +464,10 @@ export function sttModelsUrl(realtime: string): string {
   return u.toString()
 }
 
-function postPanel(event: 'voice.heard' | 'voice.hearing' | 'voice.heard.dropped' | 'voice.heard.sent', payload: any): void {
+function postPanel(
+  event: 'voice.heard' | 'voice.hearing' | 'voice.heard.dropped' | 'voice.heard.sent' | 'speaker.progress' | 'speaker.result' | 'speaker.rejected',
+  payload: any
+): void {
   void Promise.resolve(orca.panels.post(event, payload)).catch(() => undefined)
 }
 
@@ -592,6 +774,9 @@ class VoiceSession {
   private responding = false
   // A dropped reply's speech is still arriving; it isn't played (see dropStrayReply).
   private muted = false
+  // The speaker filter as the server was last told: on, and for which profile.
+  private speakerOn = false
+  private speakerProfile = ''
   // While a replay plays the mic isn't sent: the server isn't speaking, so it would take the
   // replay's leftover echo for the user talking.
   private replayUntil = 0
@@ -757,6 +942,8 @@ class VoiceSession {
     audio.on('played', () => current() && this.diag.played())
     audio.on('mic', (frame) => {
       if (!current()) return
+      takeMic('session', frame)
+      if (takingSessionMic()) return
       this.live.add(frame)
       if (this.push && !this.talking) return
       if (this.replaying()) return
@@ -943,6 +1130,18 @@ class VoiceSession {
 
   // One connection to the voice server. Settings are read fresh each time, so a reconnect also
   // picks up any change.
+  // Tells the server whether to filter other voices, and for whose profile. Sent on connecting and
+  // whenever the setting or the profile changes. Nothing is sent to a server that doesn't offer it.
+  async sendSpeakerFilter(): Promise<void> {
+    const profile = await setting('speakerProfileId', '')
+    const want = Boolean(profile) && (await setting('speakerFilter', false)) && (await speakerCapsFor(this.server)).available
+    if (!want && !this.speakerOn) return
+    const id = want ? profile : this.speakerProfile
+    this.speakerOn = want
+    this.speakerProfile = id
+    this.send(speakerFilterUpdate(id, want))
+  }
+
   private async connect(): Promise<void> {
     const url = new URL(this.server)
     url.searchParams.set('agent', 'external')
@@ -967,6 +1166,9 @@ class VoiceSession {
     // A new connection starts on the server's default whatever the last one was on.
     this.sttSent = null
     this.sttNotice = ''
+    // A new connection has no filter yet. The server's capabilities are asked for on connecting.
+    this.speakerOn = false
+    void speakerCapsFor(this.server, true).then(() => this.sendSpeakerFilter())
     ws.addEventListener('message', (ev) => this.onMessage(String(ev.data)))
     ws.addEventListener('close', () => {
       if (this.ws === ws && !this.stopped) void this.reconnect()
@@ -1362,6 +1564,19 @@ class VoiceSession {
           postPanel('voice.heard.dropped', { itemId: key })
         }, LIVE_DROP_MS)
         break
+      case 'input_audio_buffer.speaker_rejected': {
+        // Someone else's voice: the server drops the segment, so no transcript comes for it. Take its
+        // live line down and let go of the target, as a failed transcript would.
+        this.speech.take()
+        if (this.liveDrop) clearTimeout(this.liveDrop)
+        this.liveDrop = null
+        const key = this.liveKey
+        this.endLive()
+        this.target?.unlatch()
+        if (key) postPanel('voice.heard.dropped', { itemId: key })
+        postPanel('speaker.rejected', { score: Number(ev.score ?? 0) })
+        break
+      }
       case 'conversation.item.input_audio_transcription.delta': {
         // Live partials, if the server sends them: append to what we have for this turn.
         this.serverPartials = true
@@ -1637,7 +1852,7 @@ class LiveAudio {
   }
 }
 
-export function wav(pcm: Buffer): Buffer {
+export function wav(pcm: Buffer, rate = RATE): Buffer {
   const h = Buffer.alloc(44)
   h.write('RIFF', 0)
   h.writeUInt32LE(36 + pcm.length, 4)
@@ -1646,8 +1861,8 @@ export function wav(pcm: Buffer): Buffer {
   h.writeUInt32LE(16, 16)
   h.writeUInt16LE(1, 20)
   h.writeUInt16LE(1, 22)
-  h.writeUInt32LE(RATE, 24)
-  h.writeUInt32LE(RATE * 2, 28)
+  h.writeUInt32LE(rate, 24)
+  h.writeUInt32LE(rate * 2, 28)
   h.writeUInt16LE(2, 32)
   h.writeUInt16LE(16, 34)
   h.write('data', 36)

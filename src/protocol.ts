@@ -26,6 +26,31 @@ export type Device = { name: string; description: string }
 export type SttModel = { id: string; description: string; available: boolean }
 export type BackendInfo = { id: string; name: string; available: boolean; default_voice: string; voices: number }
 
+// Speaker verification ("Only respond to my voice"), as the server offers it.
+export type SpeakerCaps = { available: boolean; minEnrolSeconds: number }
+export type SpeakerPurpose = 'enrol' | 'test'
+export type SpeakerQuality = 'good' | 'too_short' | 'noisy'
+export type SpeakerEnrolResult = { profileId: string; seconds: number; quality: SpeakerQuality; message: string }
+// `threshold` is null when the server doesn't say what its cut-off is.
+export type SpeakerVerifyResult = { match: boolean; score: number; threshold: number | null }
+// The panel's view: whether the server offers it, the stored profile, and whether a take is running.
+export type SpeakerState = {
+  available: boolean
+  minEnrolSeconds: number
+  enrolSeconds: number
+  testSeconds: number
+  profileId: string
+  // The server still has the profile (false when it was deleted there).
+  saved: boolean
+  filterOn: boolean
+  recording: SpeakerPurpose | null
+}
+// How a take ended: a profile was enrolled (with its quality), or a clip was tested, or it failed.
+export type SpeakerResult =
+  | { purpose: 'enrol'; ok: true; quality: SpeakerQuality; message: string; seconds: number }
+  | { purpose: 'test'; ok: true; match: boolean; score: number; threshold: number | null }
+  | { purpose: SpeakerPurpose; ok: false; error: string }
+
 declare module 'orca' {
   interface PluginRequests {
     'voices.list': { input: Record<string, never>; output: { voices: VoiceInfo[]; backends: BackendInfo[]; current: string; error?: string } }
@@ -43,6 +68,12 @@ declare module 'orca' {
     'voice.toggle': { input: Record<string, never>; output: { on: boolean; message: string } }
     // `aec`: the session's echo canceller is running (off when the setting is off or it failed to load).
     'voice.state': { input: Record<string, never>; output: VoiceState }
+    // Speaker verification: the state, and starting an enrolment or a test take (its result comes as
+    // a 'speaker.result' event, once the recording is done).
+    'speaker.state': { input: Record<string, never>; output: SpeakerState }
+    'speaker.record': { input: { purpose: SpeakerPurpose }; output: { ok: boolean; message: string } }
+    'speaker.stop': { input: Record<string, never>; output: { ok: boolean } }
+    'speaker.delete': { input: Record<string, never>; output: { ok: boolean; message: string } }
   }
   interface PluginPanelEvents {
     'voice.state': VoiceState
@@ -54,5 +85,10 @@ declare module 'orca' {
     'voice.heard.dropped': { itemId: string }
     // The turn went to this chat.
     'voice.heard.sent': { itemId: string; chatId: string; chat: string; workspace?: string }
+    // A take in progress: `elapsed` and `total` in milliseconds.
+    'speaker.progress': { purpose: SpeakerPurpose; elapsed: number; total: number }
+    'speaker.result': SpeakerResult
+    // The server dropped a segment as someone else's voice; `score` is how far it was from the profile.
+    'speaker.rejected': { score: number }
   }
 }
