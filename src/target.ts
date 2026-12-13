@@ -8,6 +8,8 @@ export type Chat = {
   title: string
   envArgs: string[]
   agent: string
+  // The workspace it's in, as Orca's sidebar names it (the chat's own title can be quite different).
+  workspace?: string
   // Set on a chat that does not exist yet: the focused workspace had none, so the first turn sent
   // to it starts one there (see ChatTarget.resolve). Its sessionId is only a placeholder.
   start?: { workspaceId: string; displayName: string }
@@ -19,6 +21,7 @@ export function unstartedChat(ctx: { workspaceId: string; displayName: string },
   return {
     sessionId: `new:${ctx.workspaceId}`,
     title: `new chat in ${ctx.displayName}`,
+    workspace: ctx.displayName,
     envArgs,
     agent: NEW_CHAT_AGENT,
     start: { workspaceId: ctx.workspaceId, displayName: ctx.displayName }
@@ -94,7 +97,7 @@ export class ChatLocator {
     if (out?.kind !== 'structured' || !sessionId)
       throw new Error(`Orca didn't start a chat in ${ctx.displayName}${r.receipt?.detail ? `: ${r.receipt.detail}` : ''}`)
     this.deps.log(`started chat ${sessionId} in ${ctx.displayName}`)
-    return { sessionId, title: ctx.displayName, envArgs: chat.envArgs, agent: chat.agent }
+    return { sessionId, title: ctx.displayName, envArgs: chat.envArgs, agent: chat.agent, workspace: ctx.displayName }
   }
 
   // Which host a workspace lives on, whether or not it has a chat.
@@ -185,7 +188,9 @@ export class ChatLocator {
       .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
     const shown = this.deps.activeChat?.(ctx.workspaceId)
     const c = chats.find((a) => a.orcaSessionId === shown) ?? chats[0]
-    return c ? { sessionId: c.orcaSessionId as string, title: c.title || ctx.displayName, envArgs: host.envArgs, agent: c.agent } : null
+    return c
+      ? { sessionId: c.orcaSessionId as string, title: c.title || ctx.displayName, envArgs: host.envArgs, agent: c.agent, workspace: ctx.displayName }
+      : null
   }
 }
 

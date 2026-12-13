@@ -14,6 +14,7 @@ const backend = atom('')
 const error = atom('')
 const on = atom(false)
 const chat = atom('')
+const workspace = atom('')
 const aec = atom(false)
 const pinned = atom(false)
 const notice = atom('')
@@ -31,7 +32,7 @@ const sttCurrent = atom('')
 const sttInUse = atom('')
 const sttNotice = atom('')
 const sttError = atom('')
-type Heard = { itemId: string; text: string; final: boolean; at: number; sentTo?: { chatId: string; chat: string } }
+type Heard = { itemId: string; text: string; final: boolean; at: number; sentTo?: { chatId: string; chat: string; workspace?: string } }
 // Only the turn in progress, or the last one: the chat already keeps the history.
 const heard = atom<Heard | null>(null)
 const lastFinal = atom<Heard | null>(null)
@@ -103,6 +104,7 @@ function applyState(s: VoiceState): void {
   }
   set(on, s.on)
   set(chat, s.chat)
+  set(workspace, s.workspace ?? '')
   set(aec, s.aec ?? false)
   set(notice, s.notice ?? '')
   set(canReplay, s.canReplay ?? false)
@@ -218,7 +220,8 @@ export function setup(ctx: PanelContext): void {
   )
   ctx.subscriptions.push(
     plugin.on('voice.heard.sent', (e) => {
-      const tag = (x: Heard | null) => (x && x.itemId === e.itemId ? { ...x, sentTo: { chatId: e.chatId, chat: e.chat } } : x)
+      const tag = (x: Heard | null) =>
+        x && x.itemId === e.itemId ? { ...x, sentTo: { chatId: e.chatId, chat: e.chat, workspace: e.workspace } } : x
       set(heard, tag(read(heard)))
       set(lastFinal, tag(read(lastFinal)))
     })
@@ -290,7 +293,7 @@ export default function Panel() {
       <Box direction="column" gap="sm">
         {isOn ? (
           <Box direction="column" gap="xs">
-            <Text muted size="xs">Talking to</Text>
+            <Text muted size="xs">{read(workspace) ? `Talking to a chat in ${read(workspace)}` : 'Talking to'}</Text>
             <Text weight="semibold">{read(chat)}</Text>
           </Box>
         ) : null}
@@ -475,7 +478,6 @@ export default function Panel() {
             <Box padding="sm" border radius="sm" background={read(heard)?.final === false ? 'muted' : 'none'}>
               <Text>{read(heard)!.text || '…'}</Text>
             </Box>
-            {read(heard)?.sentTo ? <Text muted size="xs">{`Sent to ${read(heard)!.sentTo!.chat}`}</Text> : null}
           </Box>
         ) : (
           <Text muted size="sm">What you say shows here as you say it.</Text>

@@ -190,7 +190,7 @@ test('stopping shows no message; a failed start says why; the header is only the
   }
   const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: toggling as never, settings: CONFIGURED }) })
   await p.settled()
-  assert.ok(p.find({ text: 'Talking to' }))
+  assert.ok(p.find({ text: /^Talking to/ }))
   await p.press({ type: 'Button', text: 'Stop' })
   let tree = JSON.stringify(p.tree())
   assert.ok(!tree.includes('Voice off') && !tree.includes('Talking to'), tree.slice(0, 1500))
@@ -247,7 +247,7 @@ test('the server default model is listed once, marked as the default', async () 
   p.unmount()
 })
 
-test('what was heard says where it went, and clears once voice targets another chat', async () => {
+test('what was heard clears once voice targets another chat', async () => {
   const host = mockHost({ capabilities: ['settings:own'], requests: requests as never, settings: CONFIGURED })
   const p = await mount(panel, { host })
   await p.post('voice.state', { on: true, chat: 'Chat A', chatId: 'a' })
@@ -255,7 +255,7 @@ test('what was heard says where it went, and clears once voice targets another c
   await p.post('voice.heard.sent', { itemId: 'i1', chatId: 'a', chat: 'Chat A' })
   await p.settled()
   let tree = JSON.stringify(p.tree())
-  assert.ok(tree.includes('fix the tests') && tree.includes('Sent to Chat A'), tree.slice(0, 2500))
+  assert.ok(tree.includes('fix the tests') && !tree.includes('Sent to'), tree.slice(0, 2500))
   await p.post('voice.state', { on: true, chat: 'Chat A (renamed)', chatId: 'a' })
   await p.settled()
   assert.ok(JSON.stringify(p.tree()).includes('fix the tests'), 'a rename is not a switch')
@@ -269,5 +269,14 @@ test('what was heard says where it went, and clears once voice targets another c
   await p.settled()
   tree = JSON.stringify(p.tree())
   assert.ok(!tree.includes('and the docs') && tree.includes('What you say shows here'), tree.slice(0, 2500))
+  p.unmount()
+})
+
+test('the header names the workspace as well as the chat, since the two can be named quite differently', async () => {
+  const p = await mount(panel, { host: mockHost({ capabilities: ['settings:own'], requests: requests as never, settings: CONFIGURED }) })
+  await p.post('voice.state', { on: true, chat: 'Voice mode auto-starts a chat', chatId: 'a', workspace: 'Fix voice chat plugin' })
+  await p.settled()
+  assert.ok(p.find({ text: 'Talking to a chat in Fix voice chat plugin' }))
+  assert.ok(p.find({ text: 'Voice mode auto-starts a chat' }))
   p.unmount()
 })

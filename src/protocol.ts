@@ -8,6 +8,8 @@ export type VoiceState = {
   chat: string
   // The target chat's session id: tells a switch to another chat from a rename.
   chatId?: string
+  // The workspace the chat is in, as the sidebar names it.
+  workspace?: string
   aec?: boolean
   mode?: 'follow' | 'pinned'
   notice?: string
@@ -51,6 +53,6 @@ declare module 'orca' {
     // A live line that never became a turn (the server dropped it as echo or noise).
     'voice.heard.dropped': { itemId: string }
     // The turn went to this chat.
-    'voice.heard.sent': { itemId: string; chatId: string; chat: string }
+    'voice.heard.sent': { itemId: string; chatId: string; chat: string; workspace?: string }
   }
 }

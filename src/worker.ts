@@ -291,6 +291,7 @@ function voiceState(): VoiceState & { aec: boolean; mode: TargetMode; notice: st
     on: session !== null,
     chat: session?.chat?.title ?? '',
     chatId: session?.chat?.sessionId ?? '',
+    workspace: session?.chat?.workspace ?? '',
     aec: session?.aecOn() ?? false,
     mode: session?.target?.mode ?? 'follow',
     notice: session?.target?.notice ?? '',
@@ -1471,7 +1472,7 @@ class VoiceSession {
       return
     }
     if (this.stopped) return
-    postPanel('voice.heard.sent', { itemId: shownAs, chatId: chat.sessionId, chat: chat.title })
+    postPanel('voice.heard.sent', { itemId: shownAs, chatId: chat.sessionId, chat: chat.title, workspace: chat.workspace ?? '' })
     this.status('thinking')
     const tracker = new ReplyTracker(this, itemId, text, chat)
     this.reply = tracker
