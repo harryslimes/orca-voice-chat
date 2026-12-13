@@ -34,3 +34,12 @@ test('turn events are counted, and split by whether playback was going', () => {
   )
   assert.ok(d.line(null).startsWith('diag: aec off |'))
 })
+
+test('the measured echo reduction is shown for a report with playback, flagged when low', () => {
+  const d = new TurnDiagnostics(() => 0)
+  const base = { delayMs: 140, erleDb: 6.7, frames: 10, referenceShort: 0, errors: 0, gapSamples: 0, trimmedSamples: 0, overflowSamples: 0, reanchors: 0 }
+  assert.ok(d.line({ ...base, measuredDb: 27.34, measuredSeconds: 12.2 }).includes('erle=6.7dB frames=10 cut=27.3dB/12s |'))
+  assert.ok(d.line({ ...base, measuredDb: 4, measuredSeconds: 5 }).includes('cut=4.0dB/5s LOW |'))
+  assert.ok(!d.line({ ...base, measuredDb: 4, measuredSeconds: 0.5 }).includes('cut='), 'too little playback to judge')
+  assert.ok(!d.line({ ...base, measuredDb: null, measuredSeconds: 0 }).includes('cut='))
+})

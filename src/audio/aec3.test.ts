@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { AEC_RATE, Aec3Canceller, ReferenceFeeder, StreamResampler, createAec3, type Aec3Engine } from './aec3'
+import { AEC_RATE, Aec3Canceller, ReductionMeter, ReferenceFeeder, StreamResampler, createAec3, type Aec3Engine } from './aec3'
 import { OutputPacer } from './pacer'
 import { FakeClock } from './fakes'
 
@@ -261,4 +261,17 @@ test('real AEC3: with nothing played, the mic passes through at its own level', 
   aec.close()
   const db = 10 * Math.log10(outE / inE)
   assert.ok(Math.abs(db) < 2, `near-end level changed by ${db.toFixed(1)} dB`)
+})
+
+test('reduction meter: mic against cleaned mic while playing and for the echo tail, then reset', () => {
+  const m = new ReductionMeter(1000, 300) // 1 kHz so blocks are easy to count
+  const block = (v: number) => new Float32Array(100).fill(v)
+  m.add(block(0.5), block(0), block(0.5)) // nothing playing: not counted
+  m.add(block(0.5), block(0.2), block(0.05)) // playing: 20 dB cut
+  for (let i = 0; i < 3; i++) m.add(block(0.5), block(0), block(0.05)) // the 300 ms tail
+  m.add(block(0.5), block(0), block(0.5)) // past the tail: not counted
+  const r = m.take()
+  assert.equal(Math.round(r.db ?? 0), 20)
+  assert.equal(r.seconds, 0.4)
+  assert.deepEqual(m.take(), { db: null, seconds: 0 })
 })

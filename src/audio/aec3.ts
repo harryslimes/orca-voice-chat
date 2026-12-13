@@ -227,9 +227,47 @@ export interface Aec3Engine {
   destroy(): void
 }
 
+// How much quieter the cleaned mic is than the raw mic while something plays (and for an echo's
+// tail after), measured directly. AEC3's own ERLE reading is a conservative internal estimate: a
+// recording that measured 25-30 dB here had it at 0.2-7 dB.
+export class ReductionMeter {
+  private micE = 0
+  private cleanE = 0
+  private n = 0
+  private count = 0
+  private lastActive = -Infinity
+
+  constructor(
+    private readonly rate = AEC_RATE,
+    private readonly tailMs = 300
+  ) {}
+
+  add(mic: Float32Array, ref: Float32Array, clean: Float32Array): void {
+    let er = 0
+    for (let i = 0; i < ref.length; i++) er += ref[i] * ref[i]
+    this.count += mic.length
+    if (ref.length && er / ref.length > 1e-6) this.lastActive = this.count
+    if (this.count - this.lastActive > (this.tailMs * this.rate) / 1000) return
+    for (let i = 0; i < mic.length; i++) this.micE += mic[i] * mic[i]
+    for (let i = 0; i < clean.length; i++) this.cleanE += clean[i] * clean[i]
+    this.n += mic.length
+  }
+
+  // Since the last call: the reduction in dB (null when nothing played) and how many seconds it covers.
+  take(): { db: number | null; seconds: number } {
+    const db = this.n && this.micE > 0 ? 10 * Math.log10(this.micE / Math.max(this.cleanE, 1e-12)) : null
+    const seconds = this.n / this.rate
+    this.micE = this.cleanE = this.n = 0
+    return { db, seconds }
+  }
+}
+
 export type Aec3Stats = {
   delayMs: number | null
   erleDb: number | null
+  // Measured over the playback since the last stats() call (see ReductionMeter).
+  measuredDb?: number | null
+  measuredSeconds?: number
   frames: number
   referenceShort: number
   errors: number
@@ -263,6 +301,7 @@ export type Aec3Tap = (mic: Float32Array, reference: Float32Array, clean: Float3
 
 export class Aec3Canceller implements EchoCanceller {
   tap: Aec3Tap | null = null
+  private readonly meter = new ReductionMeter()
   private readonly feeder: ReferenceFeeder
   private readonly micDown: StreamResampler
   private readonly refDown: StreamResampler
@@ -313,6 +352,7 @@ export class Aec3Canceller implements EchoCanceller {
       clean16 = mic16
     }
     this.frames++
+    this.meter.add(mic16, ref16, clean16)
     if (this.tap) {
       try {
         this.tap(mic16, ref16, clean16)
@@ -329,11 +369,15 @@ export class Aec3Canceller implements EchoCanceller {
     return toPcm(all.subarray(0, take), samples)
   }
 
+  // Resets the measured reduction's window: call it once per report.
   stats(): Aec3Stats {
     const s = this.closed ? { delayMs: null, erleDb: null, referenceShort: 0, errors: 0 } : this.engine.stats()
+    const m = this.meter.take()
     return {
       delayMs: s.delayMs,
       erleDb: s.erleDb,
+      measuredDb: m.db,
+      measuredSeconds: m.seconds,
       frames: this.frames,
       referenceShort: s.referenceShort,
       errors: s.errors + this.failures,

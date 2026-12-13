@@ -82,7 +82,7 @@ talking. WebRTC's AEC3 (`@ai-ecoverse/wasm-webrtc-audio-processing`, wasm, ~2% o
 the mic before it is sent. The wasm package is vendored in `vendor/` because Orca installs a plugin from its
 files with no npm step; after changing its version run `npm install && npm run vendor`. On Linux, a mic that is
 already a PipeWire/PulseAudio echo-cancel source turns AEC3 off, so the echo isn't cancelled twice. While voice mode is
-on, the plugin log gets a `diag:` line every 30 s: AEC3's delay estimate and ERLE, and how many speech starts,
+on, the plugin log gets a `diag:` line every 30 s: AEC3's delay estimate and ERLE (its own, conservative, estimate), the reduction actually measured over that stretch's playback (`cut=27.3dB/12s`, mic against cleaned mic; `LOW` under 10 dB), and how many speech starts,
 committed turns and failed transcriptions there were, and how many of each came while a reply was playing.
 
 To study the canceller offline, `touch ~/.cache/orca-voice-chat/aec-dump`: while that file exists (checked

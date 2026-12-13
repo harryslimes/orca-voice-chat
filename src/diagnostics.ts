@@ -10,6 +10,17 @@ export const PLAYING_WINDOW_MS = 500
 
 type Count = { all: number; playing: number }
 
+// Below this over a few seconds of playback, echo is getting through: flagged in the line.
+export const LOW_REDUCTION_DB = 10
+
+// The echo reduction measured over this report's playback: "cut=27.3dB/12s", "LOW" when poor.
+function measured(aec: Aec3Stats): string {
+  const secs = aec.measuredSeconds ?? 0
+  if (secs < 1 || aec.measuredDb == null) return ''
+  const low = secs >= 3 && aec.measuredDb < LOW_REDUCTION_DB ? ' LOW' : ''
+  return ` cut=${aec.measuredDb.toFixed(1)}dB/${Math.round(secs)}s${low}`
+}
+
 export class TurnDiagnostics {
   readonly speechStarted: Count = { all: 0, playing: 0 }
   readonly committed: Count = { all: 0, playing: 0 }
@@ -47,6 +58,7 @@ export class TurnDiagnostics {
     const failed = [...this.failed].map(([code, c]) => `${code}=${n(c)}`).join(' ') || '0'
     const a = aec
       ? `aec delay=${aec.delayMs ?? '?'}ms erle=${aec.erleDb === null ? '?' : aec.erleDb.toFixed(1)}dB frames=${aec.frames}` +
+        measured(aec) +
         (aec.referenceShort || aec.overflowSamples || aec.reanchors || aec.errors
           ? ` refShort=${aec.referenceShort} overflow=${aec.overflowSamples} reanchors=${aec.reanchors} errors=${aec.errors}`
           : '')
