@@ -36,7 +36,7 @@ let pollTimer: ReturnType<typeof setInterval> | null = null
 /** Plain JSON only: the host refuses the undefined fields a value may carry. */
 const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 
-const off = (): Error => Object.assign(new Error(`${NAV_OFF}: turn on Navigation (experimental) in Settings, Plugins, Voice chat`), { code: 'unavailable' })
+const off = (): Error => new Error(`${NAV_OFF}: turn on Navigation (experimental) in Settings, Plugins, Voice chat`)
 
 /** Whether navigation is on (the setting) and started. */
 export const navOn = (): boolean => on

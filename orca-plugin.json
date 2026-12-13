@@ -24,6 +24,9 @@
       "kind": "agent:launch"
     },
     {
+      "kind": "agent:respond"
+    },
+    {
       "kind": "storage:own"
     },
     {

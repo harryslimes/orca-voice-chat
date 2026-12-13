@@ -44,8 +44,9 @@ export function within<T>(p: Promise<T>, ms: number, fallback: T, onLate?: () =>
 
 /**
  * Whether approvals can be answered by voice: the host has agent.respond, and the plugin holds the capability
- * it needs. That is agent:respond on a host that has it, else agent:launch (Orca 1.11's agent.respond needs it).
- * Feature-detected from the granted capabilities; a host that does not list them re-checks the call itself.
+ * it needs. That is agent:respond (asked for in the manifest; Orca Dev fix/critical gates agent.pendingPrompt
+ * and agent.respond on it), or agent:launch on an older host whose agent.respond needed that. Feature-detected
+ * from the granted capabilities; a host that does not list them re-checks the call itself.
  */
 export function canRespond(): boolean {
   if (!orca.host.has('agent.respond' as never)) return false

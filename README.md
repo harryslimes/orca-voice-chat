@@ -112,8 +112,9 @@ back/forward history when the host has `navigation.*`), exact names ("open activ
   (approving or denying an agent, renames, other plugins' commands) ask first, "Confirm: approve …?", and the next
   turn answers it, with no wake word, within 8 seconds of the question being spoken: "yes", "confirm", "go ahead"
   or "no", "cancel". A pick the model is unsure of (below *Navigation: confirm below*) asks too.
-- **Approvals by voice** need Orca's `agent.respond` and the permission it asks for (`agent:launch` on Orca with
-  host API 1.11; `agent:respond` on a host that has it). Without them no answer is offered.
+- **Approvals by voice** need Orca's `agent.pendingPrompt` and `agent.respond`, and the `agent:respond` permission
+  (the plugin asks for it; an older host's `agent.respond` needed `agent:launch`). Without them no answer is
+  offered. "New chat in X" starts a chat (`agent.launch` with `kind: 'chat'`).
 - **Already there**, **Say where I landed** (on by default: "Now in …"), and **opening a workspace with no chat**
   (just open, offer a chat, or start one) are settings.
 

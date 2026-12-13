@@ -99,8 +99,9 @@ export async function perform(a: NavAction, utterance = ''): Promise<string> {
       if (!a.workspaceId) throw new Error('this chat has no workspace')
       return openWorkspace(a.workspaceId)
     case 'agent.launch': {
-      const r = await orca.host.call('agent.launch', { workspaceId: a.workspaceId, agent: a.agent })
-      return `started ${a.agent} in ${a.workspaceId} (terminal ${r.terminalId})`
+      // Orca's agent.launch starts a terminal unless asked for a chat (kind is newer than the typings).
+      const r = (await orca.host.call('agent.launch', { workspaceId: a.workspaceId, agent: a.agent, kind: 'chat' } as never)) as { terminalId: string | null }
+      return r.terminalId === null ? `started a ${a.agent} chat in ${a.workspaceId}` : `started ${a.agent} in ${a.workspaceId} (terminal ${r.terminalId})`
     }
     case 'project.open':
       await orca.host.call('project.open', { projectId: a.projectId })

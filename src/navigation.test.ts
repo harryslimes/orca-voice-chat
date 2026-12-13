@@ -63,5 +63,5 @@ test('the map runs the Voice panel controls in-process, whatever Orca lists, and
 })
 
 test('capabilities: only what voice and navigation use', () => {
-  assert.deepEqual(manifest.capabilities.map((c) => c.kind).sort(), ['agent:launch', 'agent:read', 'notifications:show', 'secrets:own', 'settings:own', 'storage:own', 'workspace:read', 'workspace:write'])
+  assert.deepEqual(manifest.capabilities.map((c) => c.kind).sort(), ['agent:launch', 'agent:read', 'agent:respond', 'notifications:show', 'secrets:own', 'settings:own', 'storage:own', 'workspace:read', 'workspace:write'])
 })
