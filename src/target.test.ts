@@ -293,6 +293,35 @@ test('the locator remembers which host a workspace lives on', async () => {
   assert.equal(await loc.find({ workspaceId: 'local-ws', displayName: 'local' }), null)
 })
 
+test("a paired server's folder workspace (a bot's Home chat) is found by the server's own id", async () => {
+  // Fifth live test: pinned voice in Big Boss (~/.orca/bots/governor-desk) said "No chat in Big Boss to pin voice to".
+  // The desktop lists it as runtime:<server>|folder:<uuid>; the server's CLI lists its chat under folder:<uuid>, and
+  // a folder's id has no "::<path>" to match on.
+  const calls: string[] = []
+  const ws = 'runtime:env-bot|folder:2ea5'
+  const loc = new ChatLocator({
+    listWorkspaces: async () => [{ id: ws, path: '/home/me/.orca/bots/governor-desk', hostId: 'runtime:env-bot' }],
+    cli: async <T,>(args: string[]) => {
+      calls.push(args.join(' '))
+      if (args[1] === 'launch') return { outcome: { kind: 'structured', sessionId: 's-2' } } as T
+      return { agents: [{ kind: 'chat', agent: 'claude', orcaSessionId: 'home', worktreeId: 'folder:2ea5', title: 'Big Boss', updatedAt: 5 }] } as T
+    },
+    log: () => undefined
+  })
+  const found = await loc.find({ workspaceId: ws, displayName: 'Big Boss' })
+  assert.equal(found?.sessionId, 'home')
+  assert.deepEqual(found?.envArgs, ['--environment', 'env-bot'])
+  assert.deepEqual(calls, ['agent list --environment env-bot'])
+  // A chat started there names the workspace as the server knows it.
+  const other = new ChatLocator({
+    listWorkspaces: async () => [{ id: ws, path: '/b', hostId: 'runtime:env-bot' }],
+    cli: async <T,>(args: string[]) => (calls.push(args.join(' ')), (args[1] === 'launch' ? { outcome: { kind: 'structured', sessionId: 's-2' } } : { agents: [] }) as T),
+    log: () => undefined
+  })
+  await other.start((await other.unstarted({ workspaceId: ws, displayName: 'Big Boss' })) as Chat)
+  assert.ok(calls.includes('agent launch --agent claude --surface chat --worktree id:folder:2ea5 --focus --environment env-bot'), calls.join('\n'))
+})
+
 // ------------------------------------------------ workspaces with no chat yet
 
 const emptyWs = { workspaceId: 'wsNew', displayName: 'ws wsNew' }
