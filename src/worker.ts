@@ -23,6 +23,7 @@ import { ActiveTabReader } from './activetab'
 import { describeDevices, listDevices } from './devices'
 import { lastReplySpeech, speechPieces } from './replay'
 import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
+import { UnpromptedReader, type Speech } from './unprompted'
 
 const RATE = 24000
 const TAB_POLL_MS = 1000
@@ -30,6 +31,8 @@ const TAB_POLL_MS = 1000
 const LIVE_DROP_MS = 10000
 const STATUS_ID = 'voice'
 const POLL_MS = 700
+// How often the chat is looked at for messages nobody asked for (see unprompted.ts).
+const UNPROMPTED_MS = 1000
 const REPLY_TIMEOUT_MS = 15 * 60 * 1000
 // Empty means the server's own default: no `voice` is sent, so it picks.
 const DEFAULT_VOICE = ''
@@ -474,6 +477,9 @@ class ReplyTracker {
   private timer: ReturnType<typeof setTimeout> | null = null
   private ackTimer: ReturnType<typeof setTimeout> | null = null
   private readonly startedAt = Date.now()
+  // The user message this reply is anchored on, as the chat has it; null until it is seen.
+  private anchorText: string | null = null
+  private ended = false
 
   constructor(
     private readonly s: VoiceSession,
@@ -497,12 +503,20 @@ class ReplyTracker {
   stop(): void {
     ledger.close(this.touched)
     this.cancelled = true
+    this.end()
     if (this.timer) clearTimeout(this.timer)
     if (this.ackTimer) clearTimeout(this.ackTimer)
   }
 
   private schedule(ms: number): void {
     this.timer = setTimeout(() => void this.poll(), ms)
+  }
+
+  // Once per reply: the messages after its turn are the reply's, so the unprompted reader leaves them.
+  private end(): void {
+    if (this.ended) return
+    this.ended = true
+    this.s.voiceEnded(this.chat, this.anchorText)
   }
 
   private async poll(): Promise<void> {
@@ -530,6 +544,7 @@ class ReplyTracker {
     const at = findAnchor(entries, this.sentText, Date.now() - this.startedAt > 5000)
     if (at >= 0) {
       this.sawUser = true
+      this.anchorText = entries[at].text ?? null
     }
     const finished = this.sawUser && state !== undefined && state !== 'working'
     const timedOut = Date.now() - this.startedAt > REPLY_TIMEOUT_MS
@@ -538,6 +553,7 @@ class ReplyTracker {
     if (finished || timedOut) {
       this.s.replyDone(this.itemId)
       this.cancelled = true
+      this.end()
       return
     }
     this.schedule(POLL_MS)
@@ -615,6 +631,15 @@ class VoiceSession {
   // Last model asked for on this connection; null until then. Stops the settings event and the
   // panel's apply (both fire for one pick) from sending it twice.
   private sttSent: string | null = null
+  // What the chat says on its own (see unprompted.ts), read for the chat the reader is on.
+  private watch = new UnpromptedReader()
+  private watchChat: string | null = null
+  private watchTimer: ReturnType<typeof setInterval> | null = null
+  // Reads and syncs run one at a time, in order, so each read lines up with the one before it.
+  private watchChain: Promise<void> = Promise.resolve()
+  private tickQueued = false
+  // Voice replies still settling which messages they read: nothing unprompted is spoken meanwhile.
+  private syncs = 0
 
   get chat(): Chat | null {
     return this.target?.chat ?? null
@@ -666,6 +691,7 @@ class VoiceSession {
     this.server = server
     await this.loadAcks()
     await this.connect()
+    this.startWatch()
     orca.log(
       `voice on: chat ${chat.sessionId} (${chat.title}) mode=${this.target.mode} mic=${this.devices.input ?? 'default'} out=${this.devices.output ?? 'default'} aec=${aecLabel}`
     )
@@ -993,6 +1019,8 @@ class VoiceSession {
     this.tabTimer = null
     this.endDump()
     if (this.replayTimer) clearTimeout(this.replayTimer)
+    if (this.watchTimer) clearInterval(this.watchTimer)
+    this.watchTimer = null
     this.reply?.stop()
     this.endLive()
     this.audio?.stop()
@@ -1219,6 +1247,81 @@ class VoiceSession {
 
   replyDone(itemId: string): void {
     this.send({ type: 'external.reply.done', item_id: itemId })
+  }
+
+  // Looks at the chat for new messages while voice is on. The first look only takes in what is
+  // there; nothing before it is read.
+  private startWatch(): void {
+    this.queueTick()
+    this.watchTimer = setInterval(() => this.queueTick(), UNPROMPTED_MS)
+  }
+
+  private queueTick(): void {
+    if (this.tickQueued || this.stopped) return
+    this.tickQueued = true
+    this.enqueueWatch(async () => {
+      this.tickQueued = false
+      await this.watchTick()
+    })
+  }
+
+  private enqueueWatch(job: () => Promise<void>): void {
+    this.watchChain = this.watchChain.then(job).catch((err) => orca.log(`unprompted: ${String(err)}`))
+  }
+
+  private async watchTick(): Promise<void> {
+    const chat = this.chat
+    if (this.stopped || !chat || chat.start) return
+    const r = await this.readChat(chat)
+    if (this.stopped || this.chat?.sessionId !== chat.sessionId) return
+    if (this.watchChat !== chat.sessionId) {
+      // A chat we were not reading (voice just on, or focus moved): its history is not read.
+      this.watchChat = chat.sessionId
+      this.watch = new UnpromptedReader()
+    }
+    const now = Date.now()
+    this.watch.observe(r.entries, now)
+    if (!this.quietForWatch()) return
+    for (const p of this.watch.speak(r.state !== undefined && r.state !== 'working', now)) this.speakUnprompted(p)
+  }
+
+  // A voice reply has ended (finished, cut off, or superseded). The messages after its turn were
+  // its own, so they are closed for the unprompted reader before it looks at them again.
+  voiceEnded(chat: Chat, anchorText: string | null): void {
+    if (this.stopped || anchorText === null) return
+    this.syncs++
+    this.enqueueWatch(async () => {
+      try {
+        const r = await this.readChat(chat)
+        if (this.watchChat !== chat.sessionId) return
+        const at = findAnchor(r.entries, anchorText, false)
+        this.watch.observe(r.entries, Date.now(), at >= 0 ? at : undefined)
+      } finally {
+        this.syncs--
+      }
+    })
+  }
+
+  private quietForWatch(): boolean {
+    return this.syncs === 0 && this.idle()
+  }
+
+  private speakUnprompted(p: Speech): void {
+    if (p.text) this.replyDelta(p.id, `${p.text} `)
+    if (p.final) this.replyDone(p.id)
+  }
+
+  private async readChat(chat: Chat): Promise<{ entries: ReadEntry[]; state?: string }> {
+    const r = await orcaJson<{ state?: string; entries: ReadEntry[] }>(this.cli, [
+      'agent',
+      'read',
+      '--id',
+      chat.sessionId,
+      '--limit',
+      '40',
+      ...chat.envArgs
+    ])
+    return { entries: r.entries ?? [], state: r.state }
   }
 
   private onMessage(raw: string): void {

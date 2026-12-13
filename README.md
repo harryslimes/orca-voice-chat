@@ -43,6 +43,9 @@ Talk to an [Orca](https://github.com/stablyai/orca) chat out loud and hear its r
   in `~/.cache/orca-voice-chat`.
 - **Replay last reply** (panel) says the target chat's newest reply aloud again, from its text, so a reply that
   was never spoken can be heard too. Press again to stop.
+- **Messages nobody asked for** are spoken too: while voice is on, a new assistant message in the target chat (a
+  worker reporting back, say) is read aloud, queued until you have stopped talking and any reply in progress has
+  finished. Messages already in the chat when voice turns on are not read.
 - **The Voice panel:** who voice is talking to, Start/Stop, Talk, Replay and the pin at the top; Settings (voice,
   audio, server) folded below; and what the server heard, live as you speak, at the bottom.
 - **The first message to each chat** carries a short note telling the agent its replies are read aloud and to
