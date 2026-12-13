@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { armsNextTurn, commandKeyAction, detectNav, exitsCommandMode, navAnswer, navKeyAction, opensFollowUp, parseWakeWords, DEFAULT_WAKE_WORDS, NAV_FOLLOW_MS, NAV_LISTEN_MS } from './navgate'
+import { armsNextTurn, commandKeyAction, detectNav, entersCommandMode, exitsCommandMode, navAnswer, navKeyAction, opensFollowUp, parseWakeWords, DEFAULT_WAKE_WORDS, NAV_FOLLOW_MS, NAV_LISTEN_MS } from './navgate'
 
 const WORDS = parseWakeWords(DEFAULT_WAKE_WORDS)
 const NAV_VERBS = ['go', 'open', 'show', 'switch', 'take', 'jump', 'focus', 'close', 'hide', 'toggle', 'back', 'forward', 'next', 'previous', 'find', 'bring', 'maximize', 'minimize', 'restore', 'select', 'pick', 'approve', 'allow', 'deny', 'answer', 'undo', 'cancel', 'revert']
@@ -302,4 +302,12 @@ test('the command-mode key enters command mode, or leaves it; with voice off it 
   assert.equal(commandKeyAction({ session: false, commandMode: false }), 'start')
   assert.equal(commandKeyAction({ session: true, commandMode: false }), 'enter')
   assert.equal(commandKeyAction({ session: true, commandMode: true }), 'exit')
+})
+
+// "Orca, start" enters command mode, as the command-mode key does; a bare "start" is dictation.
+test('"Orca, start", "Orca, command mode", "start navigation" enter command mode; "start" alone does not', () => {
+  for (const t of ['Orca, start.', 'Orca start', 'Okay Orca, start', 'Orca, command mode.', 'Start navigation.', 'Orca, start command mode!', 'start command mode'])
+    assert.equal(entersCommandMode(t, WORDS), true, t)
+  for (const t of ['Start.', 'start', 'command mode', 'Orca, start the server', 'start the tests', 'Orca, stop'])
+    assert.equal(entersCommandMode(t, WORDS), false, t)
 })

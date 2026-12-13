@@ -89,6 +89,8 @@ find that") and the chat receives nothing.
   "exit command mode" work too, with or without "Orca"). Voice says "Command mode on" and "Command mode off",
   and the status bar says "Command mode" while it is on. It works with voice mode on or off; leaving it returns
   to how voice mode was (off: the microphone closes).
+  With voice mode on, saying **"Orca, start"** enters it too ("Orca, command mode", "start navigation" and
+  "Orca, start command mode" also work); it is never sent to the chat. A bare "start" is dictation.
 - While armed, the status bar and panel say "Navigation".
 - Each decision is logged as `nav-gate: nav|dictation (reason) "first 60 characters"` in `orca plugin logs
   voice-chat`. Use those lines to tune the wake words.

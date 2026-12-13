@@ -79,6 +79,19 @@ const COMMAND_MODE_EXITS = new Set([
   'stop command mode', 'command mode off', 'turn off command mode', 'exit navigation'
 ])
 
+// Said while voice mode is on, these enter command mode as the command-mode key does. "start navigation" and
+// "start command mode" need no wake word; "start" and "command mode" alone do ("Orca, start").
+const COMMAND_MODE_STARTS = new Set(['start navigation', 'start navigating', 'start command mode', 'command mode on', 'enter command mode'])
+const COMMAND_MODE_STARTS_AFTER_WAKE = new Set(['start', 'command mode', 'start commands', 'commands'])
+
+export function entersCommandMode(transcript: string, wakeWords: string[]): boolean {
+  const text = transcript.trim().replace(GREETING, '')
+  const rest = afterWakeWord(text, wakeWords)
+  const words = (rest ?? text).toLowerCase().replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim().replace(/^please /, '').replace(/ please$/, '')
+  if (COMMAND_MODE_STARTS.has(words)) return true
+  return rest !== null && COMMAND_MODE_STARTS_AFTER_WAKE.has(words)
+}
+
 export function exitsCommandMode(transcript: string, wakeWords: string[]): boolean {
   const text = transcript.trim().replace(GREETING, '')
   const rest = afterWakeWord(text, wakeWords)

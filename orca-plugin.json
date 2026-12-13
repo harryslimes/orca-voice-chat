@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "description": "Talk to the focused workspace's chat through a headset; replies are spoken by an OpenAI-Realtime-compatible voice server.",
   "engines": {
-    "orca": ">=1.4.248"
+    "orca": ">=1.4.310"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
@@ -43,6 +43,66 @@
         "title": "Voice chat: next turn is navigation"
       },
       {
+        "id": "voice-chat.pinOn",
+        "title": "Voice panel: pin to new chat (Pin to <chat>: keep voice on this chat, e.g. pin to new chat in <workspace>; stop following focus)",
+        "callableByPlugins": true
+      },
+      {
+        "id": "voice-chat.pinOff",
+        "title": "Voice panel: follow focus (unpin; voice talks to the focused workspace's chat)",
+        "callableByPlugins": true
+      },
+      {
+        "id": "voice-chat.voiceOn",
+        "title": "Voice panel: voice mode on (start talking to the chat)",
+        "callableByPlugins": true
+      },
+      {
+        "id": "voice-chat.voiceOff",
+        "title": "Voice panel: voice mode off (stop voice, stop listening)",
+        "callableByPlugins": true
+      },
+      {
+        "id": "voice-chat.pushToTalk",
+        "title": "Voice panel: push to talk (press a key to talk)",
+        "callableByPlugins": true
+      },
+      {
+        "id": "voice-chat.openMic",
+        "title": "Voice panel: open mic (automatic turn taking, no key)",
+        "callableByPlugins": true
+      },
+      {
+        "id": "voice-chat.patienceSnappy",
+        "title": "Voice panel: patience snappy (answer fast, may cut me off)",
+        "callableByPlugins": true
+      },
+      {
+        "id": "voice-chat.patienceNormal",
+        "title": "Voice panel: patience normal",
+        "callableByPlugins": true
+      },
+      {
+        "id": "voice-chat.patiencePatient",
+        "title": "Voice panel: patience patient (wait through pauses)",
+        "callableByPlugins": true
+      },
+      {
+        "id": "voice-chat.muteSpeech",
+        "title": "Voice panel: mute speech (stop reading replies aloud)",
+        "callableByPlugins": true
+      },
+      {
+        "id": "voice-chat.unmuteSpeech",
+        "title": "Voice panel: unmute speech (read replies aloud again)",
+        "callableByPlugins": true
+      },
+      {
+        "id": "voice-chat.openPanel",
+        "title": "Voice panel: show the Voice panel (the voice controls in the right sidebar)",
+        "callableByPlugins": true
+      },
+      {
         "id": "voice-chat.command",
         "title": "Voice chat: command mode on or off (every turn is navigation)"
       }
@@ -75,6 +135,13 @@
       }
     ],
     "settings": [
+      {
+        "key": "muteSpeech",
+        "title": "Mute speech",
+        "description": "Replies are not read aloud (the chat still gets them). Say \"Orca, unmute speech\" or turn this off to hear them again.",
+        "type": "boolean",
+        "default": false
+      },
       {
         "key": "serverUrl",
         "title": "Voice server",

@@ -23,7 +23,7 @@ import { ActiveTabReader } from './activetab'
 import { describeDevices, listDevices } from './devices'
 import { lastReplySpeech, speechPieces } from './replay'
 import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
-import { COMMAND_MODE_OFF, COMMAND_MODE_ON, commandKeyAction, exitsCommandMode, DEFAULT_WAKE_WORDS, NAV_ARM_MS, NAV_FOLLOW_MS, NAV_LISTEN_MS, NAV_SPEAK_MAX_MS, NAV_UNAVAILABLE, armsNextTurn, detectNav, navAnswer, navKeyAction, opensFollowUp, parseWakeWords, type NavAnswer, type NavDecision, type NavOutcome, type NavResult } from './navgate'
+import { COMMAND_MODE_OFF, COMMAND_MODE_ON, commandKeyAction, entersCommandMode, exitsCommandMode, DEFAULT_WAKE_WORDS, NAV_ARM_MS, NAV_FOLLOW_MS, NAV_LISTEN_MS, NAV_SPEAK_MAX_MS, NAV_UNAVAILABLE, armsNextTurn, detectNav, navAnswer, navKeyAction, opensFollowUp, parseWakeWords, type NavAnswer, type NavDecision, type NavOutcome, type NavResult } from './navgate'
 
 const RATE = 24000
 // The voice-nav command the nav gate sends a navigation turn to, when the host can run commands.
@@ -114,6 +114,8 @@ const ledger = new SpokenLedger()
 let orca: OrcaWorkerApi
 let deviceTimer: ReturnType<typeof setTimeout> | null = null
 let session: VoiceSession | null = null
+// The muteSpeech setting: replies are not played (the chat still gets them).
+let speechMuted = false
 
 export default function activate(api: OrcaWorkerApi): void {
   orca = api
@@ -123,13 +125,17 @@ export default function activate(api: OrcaWorkerApi): void {
   orca.commands.register('voice-chat.pin', async () => togglePin())
   orca.commands.register('voice-chat.nav', async () => navKey())
   orca.commands.register('voice-chat.command', async () => commandKey())
+  // The Voice panel's controls, by voice: callable by plugins, so voice-nav lists them ("Orca, pin to this chat").
+  for (const [id, run] of Object.entries(PANEL_COMMANDS)) orca.commands.register(id, async () => run())
   // An event, not a poll: Orca tells us each time focus moves, so an idle session costs nothing.
   orca.events.on('workspace.changed', ({ context }) => session?.focusChanged(context))
   orca.panels.handle('voice.talk', async () => ({ message: await talk() }))
   // Record the acknowledgements as soon as the plugin loads (cached on disk, so normally a no-op).
   void prepareAcksFromSettings()
   // Patience and turn taking apply live to an open session.
+  void setting('muteSpeech', false).then((v) => (speechMuted = v === true))
   orca.settings.onDidChange(({ key }) => {
+    if (key === 'muteSpeech') void setting('muteSpeech', false).then((v) => (speechMuted = v === true))
     if (key === 'voice' || key.startsWith('ack') || key === 'acknowledge' || key === 'serverUrl' || key === 'servers') void prepareAcksFromSettings()
     if (session && (key === 'serverUrl' || key === 'servers')) void serverInUse().then((u) => session?.switchServer(u))
     if (session && (key === 'patience' || key === 'turnTaking')) void session.applyTurnSettings()
@@ -399,6 +405,37 @@ async function navKey(): Promise<string> {
     const msg = err instanceof Error ? err.message : String(err)
     s.stop('error', msg)
     return `Navigation failed: ${msg}`
+  }
+}
+
+// The Voice panel's controls as commands (callable by plugins: voice-nav offers them by voice). Each says what it did.
+const setTo = async (key: string, value: string | boolean, said: string): Promise<string> => {
+  await orca.settings.set(key, value)
+  return said
+}
+const PANEL_COMMANDS: Record<string, () => Promise<string>> = {
+  'voice-chat.pinOn': () => setTo('targetMode', 'pinned', session?.chat ? `Pinned to ${session.chat.title}` : 'Voice will stay on the chat it starts in'),
+  'voice-chat.pinOff': () => setTo('targetMode', 'follow', 'Voice follows the focused workspace'),
+  'voice-chat.voiceOn': async () => {
+    if (session && !session.isNavOnly()) return 'Voice is on'
+    session?.stop('stopped')
+    return (await toggle()).message
+  },
+  'voice-chat.voiceOff': async () => {
+    if (!session) return 'Voice is off'
+    session.stop('stopped')
+    return 'Voice off'
+  },
+  'voice-chat.pushToTalk': () => setTo('turnTaking', 'push', 'Push to talk: Ctrl+Shift+Space to talk, again to send'),
+  'voice-chat.openMic': () => setTo('turnTaking', 'auto', 'Open mic: just talk'),
+  'voice-chat.patienceSnappy': () => setTo('patience', 'snappy', 'Patience: snappy'),
+  'voice-chat.patienceNormal': () => setTo('patience', 'normal', 'Patience: normal'),
+  'voice-chat.patiencePatient': () => setTo('patience', 'patient', 'Patience: patient'),
+  'voice-chat.muteSpeech': () => setTo('muteSpeech', true, 'Speech muted'),
+  'voice-chat.unmuteSpeech': () => setTo('muteSpeech', false, 'Speech on'),
+  'voice-chat.openPanel': async () => {
+    await orca.host.call('plugin.openPanel', { pluginKey: 'local.voice-chat', panelId: 'voice' })
+    return 'Voice panel open'
   }
 }
 
@@ -672,7 +709,7 @@ class ReplyTracker {
 // ---------------------------------------------------------------- session
 
 // What the nav gate decides for a turn that is not dictation: navigation, an arm, or leaving command mode.
-type GateDecision = Exclude<NavDecision, { nav: false }> | { nav: 'exit' }
+type GateDecision = Exclude<NavDecision, { nav: false }> | { nav: 'exit' } | { nav: 'enter' }
 
 class VoiceSession {
   target: ChatTarget | null = null
@@ -1570,7 +1607,7 @@ class VoiceSession {
       case 'response.audio.delta':
         this.responding = true
         if (this.navTiming) this.logNavTiming()
-        if (ev.delta && !this.muted) {
+        if (ev.delta && !this.muted && !speechMuted) {
           const pcm = Buffer.from(String(ev.delta), 'base64')
           if (this.replaying()) this.endReplay()
           this.audio?.play(pcm)
@@ -1744,6 +1781,11 @@ class VoiceSession {
       orca.log(`nav-gate: command mode off "${transcript.trim().slice(0, 60)}"`)
       return { nav: 'exit' }
     }
+    // "Orca, start": command mode, as the key does. Never sent to the chat.
+    if (!this.commandMode && this.navOn && entersCommandMode(transcript, this.navWords)) {
+      orca.log(`nav-gate: command mode on "${transcript.trim().slice(0, 60)}"`)
+      return { nav: 'enter' }
+    }
     // Navigation on its own, or command mode: every turn is a command, so it counts as armed.
     const armed = this.navOnly || this.commandMode || this.navArmedNow()
     const followUp = !armed && Date.now() < this.navFollowUntil
@@ -1761,6 +1803,13 @@ class VoiceSession {
   private async onNavTurn(itemId: string, transcript: string, nav: GateDecision, shown: string): Promise<void> {
     const heard = transcript.trim()
     if (this.navOnly) this.clearListen()
+    if (nav.nav === 'enter') {
+      postPanel('voice.heard', { itemId: shown, text: `${heard} → ${COMMAND_MODE_ON}`, final: true, at: Date.now() })
+      this.replyDone(itemId)
+      this.disarmNav(false)
+      this.enterCommandMode()
+      return
+    }
     if (nav.nav === 'exit') {
       postPanel('voice.heard', { itemId: shown, text: `${heard} → ${COMMAND_MODE_OFF}`, final: true, at: Date.now() })
       // The server holds the turn open until it is answered; the words are said from the local cache.
