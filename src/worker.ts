@@ -177,7 +177,7 @@ export default function activate(api: OrcaWorkerApi): void {
   })
   orca.panels.handle('stt.apply', async ({ model }) => ({ live: (await session?.applySttModel(model)) ?? false }))
   orca.panels.handle('voice.apply', async ({ voice }) => ({ live: session?.setVoice(voice) ?? false }))
-  orca.panels.handle('speaker.state', async () => speakerState())
+  orca.panels.handle('speaker.state', async (input) => speakerState(!!input?.refresh))
   orca.panels.handle('speaker.record', async ({ purpose }) => {
     const problem = await startTake(purpose).catch((err: unknown) => errorText(err))
     return { ok: problem === null, message: problem ?? 'Recording' }
@@ -321,10 +321,10 @@ async function testClip(api: SpeakerApi, clip: Buffer): Promise<void> {
   postPanel('speaker.result', { purpose: 'test', ok: true, match: r.match, score: r.score, threshold: r.threshold })
 }
 
-async function speakerState(): Promise<SpeakerState> {
+async function speakerState(refresh = false): Promise<SpeakerState> {
   const server = await serverInUse()
   const profileId = await setting('speakerProfileId', '')
-  const caps = await speakerCapsFor(server)
+  const caps = await speakerCapsFor(server, refresh)
   // Only a server that says the profile is gone counts as gone.
   const saved = caps.available && profileId ? await new SpeakerApi(server).hasProfile(profileId).catch(() => true) : !!profileId
   return {
@@ -1271,7 +1271,7 @@ class VoiceSession {
     this.liveBusy = true
     try {
       const form = new FormData()
-      form.append('file', new Blob([wav(pcm)], { type: 'audio/wav' }), 'live.wav')
+      form.append('file', new Blob([new Uint8Array(wav(pcm))], { type: 'audio/wav' }), 'live.wav')
       form.append('model', 'live')
       const res = await fetch(this.transcribeUrl, { method: 'POST', body: form, signal: AbortSignal.timeout(4000) })
       const body = (await res.json()) as { text?: string }

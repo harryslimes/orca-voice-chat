@@ -70,7 +70,7 @@ declare module 'orca' {
     'voice.state': { input: Record<string, never>; output: VoiceState }
     // Speaker verification: the state, and starting an enrolment or a test take (its result comes as
     // a 'speaker.result' event, once the recording is done).
-    'speaker.state': { input: Record<string, never>; output: SpeakerState }
+    'speaker.state': { input: { refresh?: boolean }; output: SpeakerState }
     'speaker.record': { input: { purpose: SpeakerPurpose }; output: { ok: boolean; message: string } }
     'speaker.stop': { input: Record<string, never>; output: { ok: boolean } }
     'speaker.delete': { input: Record<string, never>; output: { ok: boolean; message: string } }

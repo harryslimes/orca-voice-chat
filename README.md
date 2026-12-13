@@ -92,8 +92,8 @@ once.
 
 ## Only respond to my voice
 
-If the voice server offers speaker verification (`GET /v1/capabilities` says so), the Voice panel has an
-*Only respond to my voice* section:
+In the Voice panel, open **Settings → Voice**: *Only respond to my voice* is at the bottom, under the voice and
+patience pickers. It works when the voice server offers speaker verification (`GET /v1/capabilities` says so):
 
 - **Record my voice** reads a few sentences aloud for about 30 s (Stop ends it early) and uploads the clip. The
   server says whether it was good, too short or noisy; only a good one is kept, as the profile.
@@ -104,7 +104,9 @@ If the voice server offers speaker verification (`GET /v1/capabilities` says so)
 - **Delete voice profile** removes it from the server too.
 
 The recording is taken from the mic while voice is on, or from a mic opened just for the take while it's off.
-Profiles are stored on the voice server. Without the feature on the server, the section is hidden.
+Profiles are stored on the voice server. If the server doesn't offer the feature, the switch is greyed out with a
+line saying so, and **Check again** asks the server afresh (it is also asked each time the panel opens and each
+time voice connects).
 
 ## Voice server protocol
 
