@@ -23,7 +23,7 @@ import { ActiveTabReader } from './activetab'
 import { describeDevices, listDevices } from './devices'
 import { lastReplySpeech, speechPieces } from './replay'
 import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
-import { DEFAULT_WAKE_WORDS, NAV_ARM_MS, NAV_UNAVAILABLE, detectNav, navAnswer, parseWakeWords, type NavDecision, type NavOutcome, type NavResult } from './navgate'
+import { DEFAULT_WAKE_WORDS, NAV_ARM_MS, NAV_UNAVAILABLE, armsNextTurn, detectNav, navAnswer, parseWakeWords, type NavAnswer, type NavDecision, type NavOutcome, type NavResult } from './navgate'
 
 const RATE = 24000
 // The voice-nav command the nav gate sends a navigation turn to, when the host can run commands.
@@ -444,6 +444,8 @@ function cliPath(configured: string): string {
   return existsSync(local) ? local : 'orca'
 }
 
+const NAV_OUTCOMES: NavOutcome[] = ['went', 'none', 'blocked', 'error', 'confirm', 'cancelled']
+
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<never>((_, reject) => {
@@ -454,10 +456,13 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 
 // The voice-nav reply inside what `commands.execute` answers: the host wraps it, so it is read from
 // `.result`. Null when there is no reply of the { outcome, said } shape there.
-export function navReplyFrom(answer: unknown): { outcome: NavOutcome; said: string } | null {
-  const reply = (answer as { result?: unknown } | null)?.result as { outcome?: unknown; said?: unknown } | undefined
-  if (typeof reply?.said !== 'string' || !['went', 'none', 'blocked', 'error'].includes(String(reply.outcome))) return null
-  return { outcome: reply.outcome as NavOutcome, said: reply.said }
+export function navReplyFrom(answer: unknown): NavAnswer | null {
+  const reply = (answer as { result?: unknown } | null)?.result as { outcome?: unknown; said?: unknown; pending?: NavAnswer['pending'] } | undefined
+  if (typeof reply?.said !== 'string' || !NAV_OUTCOMES.includes(String(reply.outcome) as NavOutcome)) return null
+  // A confirm carries what to ask; kept only when it has the fields the question needs.
+  const p = reply.pending
+  const pending = p && typeof p.id === 'string' && typeof p.question === 'string' ? p : undefined
+  return { outcome: reply.outcome as NavOutcome, said: reply.said, ...(pending ? { pending } : {}) }
 }
 
 // ---------------------------------------------------------------- orca CLI
@@ -1543,11 +1548,13 @@ class VoiceSession {
     this.replyDelta(itemId, r.said)
     this.replyDone(itemId)
     postPanel('voice.heard', { itemId: shown, text: `${heard} → navigation: ${r.said}`, final: true, at: Date.now() })
+    // A confirm waits for a yes: the next turn goes to voice-nav with no wake word.
+    if (armsNextTurn(r.outcome)) this.armNav()
   }
 
   // Runs a navigation turn in voice-nav and returns what to say. The host's command when it has
   // `commands.execute`; otherwise the same dev request the voice-nav plugin's own tests send.
-  private async sendNav(utterance: string): Promise<{ outcome: NavOutcome; said: string }> {
+  private async sendNav(utterance: string): Promise<NavAnswer> {
     if (orca.host.has('commands.execute')) {
       // Not in the typed host surface yet (host API 1.11): called by name.
       const host = orca.host as unknown as { call(method: string, params: unknown): Promise<unknown> }

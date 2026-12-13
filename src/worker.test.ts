@@ -167,3 +167,13 @@ test('the voice-nav reply is read from the host wrapper .result', () => {
   assert.equal(navReplyFrom({ result: { outcome: 'maybe', said: 'x' } }), null)
   assert.equal(navReplyFrom(null), null)
 })
+
+test('the voice-nav confirm and cancelled replies are read from .result', () => {
+  const pending = { id: 'p1', question: 'Run Rename tab?', expiresInMs: 8000 }
+  assert.deepEqual(navReplyFrom({ result: { outcome: 'confirm', said: 'Run Rename tab?', pending } }), {
+    outcome: 'confirm',
+    said: 'Run Rename tab?',
+    pending
+  })
+  assert.deepEqual(navReplyFrom({ result: { outcome: 'cancelled', said: 'Cancelled' } }), { outcome: 'cancelled', said: 'Cancelled' })
+})

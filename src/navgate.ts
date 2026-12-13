@@ -12,7 +12,7 @@ export const NAV_UNAVAILABLE = "Navigation isn't available right now."
 const NAV_VERBS = new Set([
   'go', 'open', 'show', 'switch', 'take', 'jump', 'focus', 'close', 'hide', 'toggle', 'back', 'forward',
   'next', 'previous', 'find', 'bring', 'maximize', 'minimize', 'restore', 'select', 'pick', 'approve', 'allow',
-  'deny', 'answer'
+  'deny', 'answer', 'undo', 'cancel', 'revert'
 ])
 // Punctuation that can follow the wake word, and the space around it.
 const PUNCT_AFTER = /^\s*[,.:!?-]/
@@ -71,11 +71,31 @@ export function detectNav(transcript: string, opts: { wakeWords: string[]; armed
 }
 
 // What voice-nav's `nav.go` returns (its result, with the fields the spoken answer needs).
-export type NavResult = { result: 'action' | 'none' | 'error'; label?: string; blocked?: string; note?: string; error?: string }
-export type NavOutcome = 'went' | 'none' | 'blocked' | 'error'
+// `pending`: an action voice-nav holds for a yes; `outcome` and `said` are set by voice-nav's reply
+// contract when it confirms or cancels (the fallback route passes them through).
+export type NavPending = { id: string; question: string; expiresInMs: number }
+export type NavResult = {
+  result: 'action' | 'none' | 'error'
+  label?: string
+  blocked?: string
+  note?: string
+  error?: string
+  outcome?: NavOutcome
+  said?: string
+  pending?: NavPending
+}
+export type NavOutcome = 'went' | 'none' | 'blocked' | 'error' | 'confirm' | 'cancelled'
+export type NavAnswer = { outcome: NavOutcome; said: string; pending?: NavPending }
+
+// Whether the turn after this outcome goes to voice-nav without a wake word: a confirm waits for a yes.
+export function armsNextTurn(outcome: NavOutcome): boolean {
+  return outcome === 'confirm'
+}
 
 // The spoken answer for a voice-nav result, and what happened. Nothing here reaches the chat.
-export function navAnswer(r: NavResult): { outcome: NavOutcome; said: string } {
+export function navAnswer(r: NavResult): NavAnswer {
+  if (r.outcome === 'confirm') return { outcome: 'confirm', said: r.said ?? r.pending?.question ?? '', pending: r.pending }
+  if (r.outcome === 'cancelled') return { outcome: 'cancelled', said: r.said ?? 'Cancelled' }
   if (r.blocked) return { outcome: 'blocked', said: `Found ${r.label ?? 'it'}, but I can't go there: ${r.blocked}` }
   if (r.result === 'action') {
     const said = [`Now in ${r.label ?? 'there'}`, r.note].filter(Boolean).join('. ')

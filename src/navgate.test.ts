@@ -1,8 +1,8 @@
 import { assert, test } from 'orca/testing'
-import { detectNav, navAnswer, parseWakeWords, DEFAULT_WAKE_WORDS } from './navgate'
+import { armsNextTurn, detectNav, navAnswer, parseWakeWords, DEFAULT_WAKE_WORDS } from './navgate'
 
 const WORDS = parseWakeWords(DEFAULT_WAKE_WORDS)
-const NAV_VERBS = ['go', 'open', 'show', 'switch', 'take', 'jump', 'focus', 'close', 'hide', 'toggle', 'back', 'forward', 'next', 'previous', 'find', 'bring', 'maximize', 'minimize', 'restore', 'select', 'pick', 'approve', 'allow', 'deny', 'answer']
+const NAV_VERBS = ['go', 'open', 'show', 'switch', 'take', 'jump', 'focus', 'close', 'hide', 'toggle', 'back', 'forward', 'next', 'previous', 'find', 'bring', 'maximize', 'minimize', 'restore', 'select', 'pick', 'approve', 'allow', 'deny', 'answer', 'undo', 'cancel', 'revert']
 const idle = (t: string) => detectNav(t, { wakeWords: WORDS, armed: false })
 const armed = (t: string) => detectNav(t, { wakeWords: WORDS, armed: true })
 const navUtterance = (t: string) => {
@@ -175,4 +175,39 @@ for (const said of DICTATION_CASES) {
 
 for (const verb of NAV_VERBS) {
   test(`nav verb after the wake word: ${verb}`, () => assert.equal(idle(`Orca ${verb} it`).nav, true))
+}
+
+test('navAnswer: a confirm asks the question and keeps the pending action', () => {
+  const pending = { id: 'p1', question: 'Run Rename tab?', expiresInMs: 8000 }
+  assert.deepEqual(navAnswer({ result: 'action', outcome: 'confirm', said: 'Run Rename tab?', pending }), {
+    outcome: 'confirm',
+    said: 'Run Rename tab?',
+    pending
+  })
+  assert.deepEqual(navAnswer({ result: 'action', outcome: 'confirm', pending }), {
+    outcome: 'confirm',
+    said: 'Run Rename tab?',
+    pending
+  })
+})
+
+test('navAnswer: a cancelled says Cancelled unless voice-nav gave other words', () => {
+  assert.deepEqual(navAnswer({ result: 'none', outcome: 'cancelled' }), { outcome: 'cancelled', said: 'Cancelled' })
+  assert.deepEqual(navAnswer({ result: 'none', outcome: 'cancelled', said: 'Too late' }), { outcome: 'cancelled', said: 'Too late' })
+})
+
+test('only a confirm arms the next turn for a yes', () => {
+  assert.equal(armsNextTurn('confirm'), true)
+  for (const o of ['went', 'none', 'blocked', 'error', 'cancelled'] as const) assert.equal(armsNextTurn(o), false, o)
+})
+
+test('after a confirm, a yes with no wake word is a command for voice-nav', () => {
+  assert.deepEqual(armed('yes'), { nav: true, utterance: 'yes', reason: 'armed' })
+  assert.deepEqual(armed('no, cancel'), { nav: true, utterance: 'no, cancel', reason: 'armed' })
+})
+
+for (const said of ['Orca, undo that', 'Orca, cancel', 'Orca, revert the change']) {
+  test(`undo, cancel and revert are nav verbs: "${said}"`, () => {
+    assert.equal(idle(said).nav, true, said)
+  })
 }
