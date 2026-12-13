@@ -20,9 +20,3 @@ test('long speech is cut at sentence ends into pieces to synthesise in turn', ()
   assert.deepEqual(speechPieces(text, 1000), [text])
   assert.deepEqual(speechPieces(''), [])
 })
-
-test('an ellipsis is not read as a long pause', async () => {
-  const { shapeForSpeech } = await import('./speech')
-  assert.equal(shapeForSpeech('I can add a small "Sent to …" line under it.'), 'I can add a small "Sent to " line under it.')
-  assert.equal(shapeForSpeech('Let me think... right, done.'), 'Let me think right, done.')
-})

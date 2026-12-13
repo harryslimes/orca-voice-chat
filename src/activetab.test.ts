@@ -2,7 +2,7 @@ import { assert, test } from 'orca/testing'
 import { ActiveTabReader, activeChatFrom, chatSessionOfTab } from './activetab'
 
 const ID = '518d3be9-ada3-448d-97d3-6bedba48e973'
-const WT = 'a57f6703-0662-40b2-a8d7-398024be02df::/home/jc/nudibranch'
+const WT = 'a57f6703-0662-40b2-a8d7-398024be02df::/home/me/docs-site'
 
 test('a chat tab id gives its session; other tabs give nothing', () => {
   assert.equal(chatSessionOfTab(`structured-agent-session-${ID}`), ID)

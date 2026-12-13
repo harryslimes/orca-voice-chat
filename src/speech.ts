@@ -1,6 +1,11 @@
 // Turns an agent's markdown reply into something worth hearing. Code, tables,
 // URLs and paths read aloud character by character are noise; the chat window
 // still shows them in full.
+//
+// The split with the voice server: this handles document structure, which only the plugin knows
+// is an agent's markdown (code, tables, links, paths, list and heading markers, the `---` cut).
+// How plain text is said (symbols, emoji, ellipses, numbers, units, abbreviations) is the voice
+// server's job, per TTS engine; nothing here second-guesses it.
 
 const FENCE = /```[\s\S]*?(```|$)/g
 const LINK = /\[([^\]]+)\]\([^)]+\)/g
@@ -30,8 +35,6 @@ export function shapeForSpeech(markdown: string): string {
       const last = p.replace(/\/$/, '').replace(/:\d+$/, '').split('/').pop() ?? ''
       return last
     })
-    // An ellipsis reads as a long pause (or, standing in for a name, as nothing at all).
-    .replace(/\s*(?:…|\.{3,})\s*/g, ' ')
     .replace(/\*\*|__|~~/g, '')
     .replace(/(^|\s)[*_](\S[^*_]*\S|\S)[*_](?=\s|[.,;:!?]|$)/g, '$1$2')
     .replace(/[ \t]+/g, ' ')

@@ -296,7 +296,7 @@ test('the locator remembers which host a workspace lives on', async () => {
 // ------------------------------------------------ workspaces with no chat yet
 
 const emptyWs = { workspaceId: 'wsNew', displayName: 'ws wsNew' }
-const NEW = unstartedChat(emptyWs, ['--environment', 'nexus'])
+const NEW = unstartedChat(emptyWs, ['--environment', 'lab'])
 
 test('focus on a workspace with no chat targets a chat to start there, and starts nothing yet', async () => {
   const h = harness({ wsNew: NEW })
@@ -324,7 +324,7 @@ test('the first turn to an unstarted chat starts it once, and later turns go to 
   const b = target.resolve(second)
   await flush()
   assert.deepEqual(h.starts, [NEW.sessionId], 'one chat, however many turns arrive while it starts')
-  const real = chat('real', 'nudibranch')
+  const real = chat('real', 'docs-site')
   release(real)
   assert.equal((await a).sessionId, 'real')
   assert.equal((await b).sessionId, 'real')
@@ -340,7 +340,7 @@ test('a chat that failed to start is tried again on the next turn', async () => 
   let fail = true
   const h = harness(
     { wsNew: NEW },
-    { start: async () => (fail ? Promise.reject(new Error('host unreachable')) : chat('real', 'nudibranch')) }
+    { start: async () => (fail ? Promise.reject(new Error('host unreachable')) : chat('real', 'docs-site')) }
   )
   const target = new ChatTarget(h.deps, A, 'wsA')
   target.focusChanged(focus('wsNew'))
@@ -410,10 +410,10 @@ function fakeCli(answers: (args: string[]) => unknown) {
 
 test('the locator finds the host of a workspace with no chat, on a paired server too', async () => {
   const { loc, calls } = fakeCli((args) => {
-    if (args[0] === 'environment') return { environments: [{ id: 'env-gx', name: 'gx' }, { id: 'env-nexus', name: 'nexus-6' }] }
+    if (args[0] === 'environment') return { environments: [{ id: 'env-gx', name: 'gx' }, { id: 'env-lab', name: 'lab' }] }
     if (args[0] === 'worktree') {
       const env = args[args.indexOf('--environment') + 1]
-      if (env === 'env-nexus') return { worktree: { id: 'repo::/home/jc/nudibranch', path: '/home/jc/nudibranch' } }
+      if (env === 'env-lab') return { worktree: { id: 'repo::/home/me/docs-site', path: '/home/me/docs-site' } }
       throw new Error('worktree not found')
     }
     return { agents: [] }
@@ -421,19 +421,19 @@ test('the locator finds the host of a workspace with no chat, on a paired server
   const local = await loc.unstarted({ workspaceId: 'local-ws', displayName: 'local' })
   assert.deepEqual(local?.envArgs, [])
   assert.equal(local?.start?.workspaceId, 'local-ws')
-  const remote = await loc.unstarted({ workspaceId: 'repo::/home/jc/nudibranch', displayName: 'nudibranch' })
-  assert.deepEqual(remote?.envArgs, ['--environment', 'env-nexus'])
-  assert.equal(remote?.title, 'new chat in nudibranch')
-  assert.ok(calls.includes('worktree show --worktree id:repo::/home/jc/nudibranch --environment env-nexus'), calls.join('\n'))
+  const remote = await loc.unstarted({ workspaceId: 'repo::/home/me/docs-site', displayName: 'docs-site' })
+  assert.deepEqual(remote?.envArgs, ['--environment', 'env-lab'])
+  assert.equal(remote?.title, 'new chat in docs-site')
+  assert.ok(calls.includes('worktree show --worktree id:repo::/home/me/docs-site --environment env-lab'), calls.join('\n'))
   calls.length = 0
-  await loc.unstarted({ workspaceId: 'repo::/home/jc/nudibranch', displayName: 'nudibranch' })
+  await loc.unstarted({ workspaceId: 'repo::/home/me/docs-site', displayName: 'docs-site' })
   assert.deepEqual(calls, [], 'the host is remembered')
   assert.equal(await loc.unstarted({ workspaceId: 'gone', displayName: 'gone' }), null)
 })
 
 test('starting a chat launches claude as a chat on the workspace host, in view', async () => {
   const { loc, calls } = fakeCli((args) => {
-    if (args[0] === 'environment') return { environments: [{ id: 'env-nexus', name: 'nexus-6' }] }
+    if (args[0] === 'environment') return { environments: [{ id: 'env-lab', name: 'lab' }] }
     if (args[0] === 'worktree') return { worktree: { id: 'repo::/w', path: '/w' } }
     if (args[1] === 'launch')
       return { outcome: { kind: 'structured', handle: 'orca_session_id:s-1', sessionId: 's-1' }, receipt: { detail: 'chat' } }
@@ -443,9 +443,9 @@ test('starting a chat launches claude as a chat on the workspace host, in view',
   const started = await loc.start(pending as Chat)
   assert.equal(started.sessionId, 's-1')
   assert.equal(started.start, undefined)
-  assert.deepEqual(started.envArgs, ['--environment', 'env-nexus'])
+  assert.deepEqual(started.envArgs, ['--environment', 'env-lab'])
   assert.ok(
-    calls.includes('agent launch --agent claude --surface chat --worktree id:repo::/w --focus --environment env-nexus'),
+    calls.includes('agent launch --agent claude --surface chat --worktree id:repo::/w --focus --environment env-lab'),
     calls.join('\n')
   )
 })
