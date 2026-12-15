@@ -284,6 +284,24 @@ export class ChatTarget {
     return this.focused?.workspaceId ?? null
   }
 
+  // The workspace the target chat is in.
+  targetWorkspace(): string {
+    return this.workspaceId
+  }
+
+  // Voice moves to a chat the person asked for (a spoken "new chat"), in the target's workspace,
+  // pinned or not: they know where they are, so nothing is announced.
+  adopt(chat: Chat): void {
+    if (this.disposed) return
+    this.seq++ // a lookup still running must not move it back
+    this.chat = chat
+    this.lastKnown = chat.sessionId
+    this.lastTab = chat.sessionId
+    this.pendingAnnounce = false
+    this.notice = ''
+    this.deps.changed()
+  }
+
   // Focus moved (or its terminals changed). Debounced: flicking through workspaces on the way to
   // one must not retarget, look up or speak for each one passed.
   focusChanged(ctx: FocusContext): void {

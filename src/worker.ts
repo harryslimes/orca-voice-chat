@@ -25,6 +25,8 @@ import { describeDevices, listDevices } from './devices'
 import { lastReplySpeech, speechPieces } from './replay'
 import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
 import { UnpromptedReader, type Speech } from './unprompted'
+import { confirmation, parseCommand, type CatalogModel, type Command } from './commands'
+import { runCommand } from './runcommand'
 
 const RATE = 24000
 const TAB_POLL_MS = 1000
@@ -628,6 +630,64 @@ async function orcaJson<T>(cli: string, args: string[], timeoutMs?: number): Pro
   return parsed.result as T
 }
 
+// ---------------------------------------------------------------- spoken commands
+
+// How long a command that asked "yes or no?" waits for the answer.
+const COMMAND_CONFIRM_MS = 30_000
+// The model catalogue barely changes; a minute saves a CLI call per command.
+const CATALOG_TTL_MS = 60_000
+const catalogs = new Map<string, { at: number; models: CatalogModel[] }>()
+
+function commandDeps(cli: string): Parameters<typeof runCommand>[2] {
+  return {
+    cli: (args, timeoutMs) => orcaJson(cli, args, timeoutMs),
+    log: (m) => orca.log(m),
+    models: async (agent, workspaceId, envArgs) => {
+      const key = `${agent} ${workspaceId} ${envArgs.join(' ')}`
+      const hit = catalogs.get(key)
+      if (hit && Date.now() - hit.at < CATALOG_TTL_MS) return hit.models
+      try {
+        const r = await orcaJson<{ models?: CatalogModel[] }>(cli, ['agent', 'models', '--agent', agent, '--worktree', `id:${workspaceId}`, ...envArgs], 20000)
+        const models = r.models ?? []
+        catalogs.set(key, { at: Date.now(), models })
+        return models
+      } catch (err) {
+        orca.log(`model list for ${agent} failed: ${String(err)}`)
+        return []
+      }
+    },
+    serverUp: (agent, modelId) => localServerUp(agent, modelId)
+  }
+}
+
+// Whether a Pi model's server answers, when it is on this machine: the provider (the model id's
+// first part) is looked up in Pi's models.json, and only a loopback base URL is tried. Any HTTP
+// answer, even 401, means it is up; a refused connection means it isn't.
+export async function localServerUp(agent: string, modelId: string, file = join(homedir(), '.pi', 'agent', 'models.json')): Promise<boolean | null> {
+  if (agent !== 'pi') return null
+  let base: string | undefined
+  try {
+    const providers = (JSON.parse(readFileSync(file, 'utf8')) as { providers?: Record<string, { baseUrl?: string }> }).providers ?? {}
+    base = providers[modelId.split('/')[0]]?.baseUrl
+  } catch {
+    return null
+  }
+  if (!base) return null
+  let url: URL
+  try {
+    url = new URL(base)
+  } catch {
+    return null
+  }
+  if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) return null
+  try {
+    await fetch(`${base.replace(/\/$/, '')}/models`, { signal: AbortSignal.timeout(1500) })
+    return true
+  } catch {
+    return false
+  }
+}
+
 // Shared by every session, so a paired server's workspace is only searched for once.
 const hostCache = new Map<string, { envArgs: string[]; path?: string }>()
 
@@ -759,6 +819,10 @@ class VoiceSession {
   // Orca sends no event when another tab comes to the front: look once a second.
   private tabTimer: ReturnType<typeof setInterval> | null = null
   private reply: ReplyTracker | null = null
+  // A spoken command waiting for "yes" (see commands.ts), and when it was asked.
+  private pendingCommand: { cmd: Command; chat: Chat; at: number } | null = null
+  // Models of chats started by a spoken command, by session id (a Pi chat's isn't otherwise known).
+  private launched = new Map<string, string>()
   // The server's full transcript per turn, recorded the moment it arrives (before the slow send).
   private heard = new Map<string, string>()
   // Set when the server cancels a turn the user kept talking in: what of the next transcript the
@@ -1737,6 +1801,53 @@ class VoiceSession {
     return verdict
   }
 
+  // Handles the turn when it is a spoken command, or the yes/no a command is waiting for, and says
+  // what happened. False when the turn is an ordinary message for the chat.
+  private async command(itemId: string, text: string, chat: Chat, shownAs: string): Promise<boolean> {
+    if ((await setting('voiceCommands', 'on')) === 'off') return false
+    const word = await setting('commandWord', 'Orca')
+    let cmd: Command | null = null
+    let confirmed = false
+    const pending = this.pendingCommand
+    this.pendingCommand = null
+    if (pending && Date.now() - pending.at < COMMAND_CONFIRM_MS) {
+      const yes = confirmation(text, word)
+      if (yes === false) {
+        this.speakOwn(itemId, 'Okay, left it.')
+        return true
+      }
+      if (yes) {
+        cmd = pending.cmd
+        chat = pending.chat
+        confirmed = true
+      }
+    }
+    cmd ??= parseCommand(text, word)
+    if (!cmd || !this.target) return false
+    this.reply?.stop()
+    this.status('sending', 'Running a voice command…')
+    postPanel('voice.heard.sent', { itemId: shownAs, chatId: chat.sessionId, chat: 'voice command', workspace: chat.workspace ?? '' })
+    const workspaceId = chat.start?.workspaceId ?? this.target.targetWorkspace()
+    let say: string
+    try {
+      const out = await runCommand(cmd, { chat, workspaceId, launched: this.launched }, commandDeps(this.cli), confirmed)
+      orca.log(`voice command ${JSON.stringify(cmd)}${out.sent ? ` sent ${JSON.stringify(out.sent)}` : ''}: ${out.say}`)
+      if (out.adopt) this.target.adopt(out.adopt)
+      if (out.confirm) this.pendingCommand = { cmd: out.confirm, chat, at: Date.now() }
+      say = out.say
+    } catch (err) {
+      orca.log(`voice command ${JSON.stringify(cmd)} failed: ${String(err)}`)
+      say = "Sorry, that command didn't work."
+    }
+    if (!this.stopped) this.speakOwn(itemId, say)
+    return true
+  }
+
+  private speakOwn(itemId: string, text: string): void {
+    this.replyDelta(itemId, text)
+    this.replyDone(itemId)
+  }
+
   // `shownAs`: the id the panel's Heard line has for this turn.
   private async onUserTurn(itemId: string, transcript: string, verdict: Verdict & { keep: true }, shownAs = itemId): Promise<void> {
     const full = transcript.trim()
@@ -1747,6 +1858,9 @@ class VoiceSession {
     let chat = await this.target.forTurn(itemId, continues)
     if (this.stopped) return
     if (!text) return
+    // Spoken commands ("Orca, new chat with Sonnet") are the plugin's, not the chat's. Not for the
+    // rest of a turn the user kept talking in: its start already went to the chat as a message.
+    if (!continues && (await this.command(itemId, text, chat, shownAs))) return
     this.ack(itemId, text)
     if (chat.start) {
       // The workspace had no chat: start one there now, at the first turn, not when focus arrived.

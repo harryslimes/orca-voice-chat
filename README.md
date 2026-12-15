@@ -67,6 +67,29 @@ Talk to an [Orca](https://github.com/stablyai/orca) chat out loud and hear its r
   chat wherever you go. Pinned voice never starts a chat and plays every reply.
 - **Announce switch** set to `voice` says "Now talking to …" after a switch, once things are quiet.
 
+### Voice commands
+
+A turn that starts with the command word (*Orca* by default; "Hey Orca, …" works too) is handled by the plugin,
+not sent to the chat. It answers in a short spoken line.
+
+| Say | What happens |
+|---|---|
+| "Orca, new chat" / "new chat with Sonnet on high" / "new Opus chat" | A new chat in the same workspace, on that model and effort; voice moves to it |
+| "Orca, switch to Haiku" / "use Qwen 4 on high" | Claude chats switch in place (`/model`, then `/effort`). Other agents, and a model from another agent, get a new chat on it |
+| "Orca, effort high" / "set reasoning to max" | Claude: `/effort` in place. Pi: a new chat on the model voice started it on |
+| "Orca, compact", "clear", "context", "cost", "security review" | Sent to Claude chats as `/compact` and so on, on its own. *Clear* asks "yes or no?" first |
+| "Orca, run *name* …" | Any chat command by name, with the rest as its arguments |
+| "Orca, help" | The list, spoken |
+
+- **Models** are matched against `orca agent models`, so whatever the agent lists works, local models included:
+  "Splash Qwen eight", "Ijah Swift", "Sonnet five point five". When a name fits several, it asks which; when the
+  same model runs on two local servers, it takes the one that is up.
+- **Local models:** before starting a Pi chat on a model whose provider in `~/.pi/agent/models.json` is on this
+  machine, it checks the server answers, and says so if it doesn't.
+- **Effort levels** are the model's own: "max" means its highest; a level it lacks is said back with the ones it has.
+- Pi chats don't take chat commands (a `/model` message reaches the model as text), so they're never sent one.
+- Turn it off with the *Voice commands* setting, or change the word with *Command word*.
+
 ## Settings
 
 Everything is in Settings → Plugins → Voice chat. The Voice panel shows the ones you'd change mid-conversation

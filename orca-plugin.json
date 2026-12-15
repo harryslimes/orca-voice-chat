@@ -191,6 +191,24 @@
         "default": "off"
       },
       {
+        "key": "voiceCommands",
+        "title": "Voice commands",
+        "description": "On: a turn that starts with the command word is a command for voice, not a message: \"Orca, new chat with Sonnet on high\", \"switch to Haiku\", \"effort max\", \"compact\", \"clear\", \"run <command>\", \"help\". Claude chats switch model and effort in place; other agents (Pi, local models) start a new chat on it.",
+        "type": "string",
+        "enum": [
+          "on",
+          "off"
+        ],
+        "default": "on"
+      },
+      {
+        "key": "commandWord",
+        "title": "Command word",
+        "description": "The word a voice command starts with (\"Hey Orca, …\" also works).",
+        "type": "string",
+        "default": "Orca"
+      },
+      {
         "key": "acknowledge",
         "title": "Acknowledge",
         "description": "Say a short phrase straight after you finish, while the agent works on its reply.",
