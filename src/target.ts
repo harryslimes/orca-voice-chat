@@ -186,14 +186,15 @@ export class ChatLocator {
     const r = await this.deps.cli<{ agents: ListedAgent[] }>(['agent', 'list', ...host.envArgs], timeoutMs)
     const path = host.path
     const own = serverWorkspaceId(ctx.workspaceId)
-    const chats = (r.agents ?? [])
-      .filter(
-        (a) =>
-          a.kind === 'chat' &&
-          !!a.orcaSessionId &&
-          (a.worktreeId === ctx.workspaceId || a.worktreeId === own || (path !== undefined && !!a.worktreeId?.endsWith(`::${path}`)))
-      )
-      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    const all = (r.agents ?? []).filter((a) => a.kind === 'chat' && !!a.orcaSessionId)
+    const exact = all.filter((a) => a.worktreeId === ctx.workspaceId || a.worktreeId === own)
+    // A folder can hold several workspaces ("repo::/p" and "repo::/p::workspace:<id>"); a chat in
+    // one is not in the others. Matching by folder is only a fallback for the folder's own
+    // workspace, whose id another host may spell differently; an extra workspace matches exactly.
+    const extra = /::workspace:[^:]+$/.test(ctx.workspaceId)
+    const byPath =
+      exact.length || extra || path === undefined ? [] : all.filter((a) => !!a.worktreeId?.endsWith(`::${path}`))
+    const chats = (exact.length ? exact : byPath).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
     const shown = this.deps.activeChat?.(ctx.workspaceId)
     const c = chats.find((a) => a.orcaSessionId === shown) ?? chats[0]
     return c
@@ -281,6 +282,24 @@ export class ChatTarget {
 
   focusedWorkspace(): string | null {
     return this.focused?.workspaceId ?? null
+  }
+
+  // The workspace the target chat is in.
+  targetWorkspace(): string {
+    return this.workspaceId
+  }
+
+  // Voice moves to a chat the person asked for (a spoken "new chat"), in the target's workspace,
+  // pinned or not: they know where they are, so nothing is announced.
+  adopt(chat: Chat): void {
+    if (this.disposed) return
+    this.seq++ // a lookup still running must not move it back
+    this.chat = chat
+    this.lastKnown = chat.sessionId
+    this.lastTab = chat.sessionId
+    this.pendingAnnounce = false
+    this.notice = ''
+    this.deps.changed()
   }
 
   // Focus moved (or its terminals changed). Debounced: flicking through workspaces on the way to

@@ -521,6 +521,33 @@ test('pinned: replies keep coming wherever focus goes', async () => {
   assert.deepEqual(h.moves, [])
 })
 
+test('a second workspace on the same folder gets its own chat, not the main workspace chat', async () => {
+  const main = 'repo::/p'
+  const extra = 'repo::/p::workspace:457d044b'
+  const empty = 'repo::/p::workspace:401bed7d'
+  const loc = new ChatLocator({
+    listWorkspaces: async () => [
+      { id: main, path: '/p', hostId: 'local' },
+      { id: extra, path: '/p', hostId: 'local' },
+      { id: empty, path: '/p', hostId: 'local' },
+      { id: 'other::/p', path: '/p', hostId: 'local' }
+    ],
+    cli: async <T,>() =>
+      ({
+        agents: [
+          { kind: 'chat', agent: 'claude', orcaSessionId: 'here', worktreeId: main, title: 'Main', updatedAt: 9 },
+          { kind: 'chat', agent: 'pi', orcaSessionId: 'pi', worktreeId: extra, title: 'Pi Chat', updatedAt: 1 }
+        ]
+      }) as T,
+    log: () => undefined
+  })
+  assert.equal((await loc.find({ workspaceId: extra, displayName: 'seabass' }))?.sessionId, 'pi')
+  assert.equal(await loc.find({ workspaceId: empty, displayName: 'voice-qwen-test' }), null, 'no chat there: start one')
+  assert.equal((await loc.find({ workspaceId: main, displayName: 'orca_plugins' }))?.sessionId, 'here')
+  // The folder's own workspace still matches by folder when another host spells its id differently.
+  assert.equal((await loc.find({ workspaceId: 'other::/p', displayName: 'p' }))?.sessionId, 'here')
+})
+
 // ------------------------------------------------ the chat tab in front
 
 test('the locator prefers the chat tab in front over the most recently active chat', async () => {
