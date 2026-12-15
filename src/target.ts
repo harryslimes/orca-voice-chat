@@ -186,14 +186,15 @@ export class ChatLocator {
     const r = await this.deps.cli<{ agents: ListedAgent[] }>(['agent', 'list', ...host.envArgs], timeoutMs)
     const path = host.path
     const own = serverWorkspaceId(ctx.workspaceId)
-    const chats = (r.agents ?? [])
-      .filter(
-        (a) =>
-          a.kind === 'chat' &&
-          !!a.orcaSessionId &&
-          (a.worktreeId === ctx.workspaceId || a.worktreeId === own || (path !== undefined && !!a.worktreeId?.endsWith(`::${path}`)))
-      )
-      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    const all = (r.agents ?? []).filter((a) => a.kind === 'chat' && !!a.orcaSessionId)
+    const exact = all.filter((a) => a.worktreeId === ctx.workspaceId || a.worktreeId === own)
+    // A folder can hold several workspaces ("repo::/p" and "repo::/p::workspace:<id>"); a chat in
+    // one is not in the others. Matching by folder is only a fallback for the folder's own
+    // workspace, whose id another host may spell differently; an extra workspace matches exactly.
+    const extra = /::workspace:[^:]+$/.test(ctx.workspaceId)
+    const byPath =
+      exact.length || extra || path === undefined ? [] : all.filter((a) => !!a.worktreeId?.endsWith(`::${path}`))
+    const chats = (exact.length ? exact : byPath).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
     const shown = this.deps.activeChat?.(ctx.workspaceId)
     const c = chats.find((a) => a.orcaSessionId === shown) ?? chats[0]
     return c
