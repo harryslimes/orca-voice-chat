@@ -203,7 +203,7 @@
         "description": "One per line. Said after a question.",
         "type": "string",
         "multiline": true,
-        "default": "Good question, one sec.\nLet me think.\nHmm, let me see.\nOne moment."
+        "default": "Good question, one sec.\nLet me think.\nLet me see.\nOne moment.\nGive me a second.\nLet me have a think."
       },
       {
         "key": "ackRequest",
@@ -211,7 +211,7 @@
         "description": "One per line. Said after you ask for something to be done.",
         "type": "string",
         "multiline": true,
-        "default": "On it.\nSure, on it.\nOkay, doing that now.\nGot it, give me a moment.\nRight, on it."
+        "default": "On it.\nSure, on it.\nOkay, doing that now.\nGot it, give me a moment.\nRight, on it.\nLeave it with me.\nStarting on that now."
       },
       {
         "key": "ackClosing",
@@ -227,7 +227,7 @@
         "description": "One per line. Said after a plain statement. One is picked at random, never the same twice in a row.",
         "type": "string",
         "multiline": true,
-        "default": "Mm-hm.\nRight.\nOkay, one sec.\nGot it."
+        "default": "Right, one moment.\nOkay, one sec.\nGot it.\nUnderstood.\nNoted, one sec."
       }
     ],
     "panels": [
