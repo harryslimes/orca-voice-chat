@@ -40,10 +40,10 @@ const DEFAULT_VOICE = ''
 export type AckKind = 'question' | 'request' | 'closing' | 'other'
 // Setting key and default phrases per kind of turn. `ackPhrases` (the original list) is "other".
 export const ACK_SETTINGS: Record<AckKind, { key: string; phrases: string[] }> = {
-  question: { key: 'ackQuestion', phrases: ['Good question, one sec.', 'Let me think.', 'Hmm, let me see.', 'One moment.'] },
-  request: { key: 'ackRequest', phrases: ['On it.', 'Sure, on it.', 'Okay, doing that now.', 'Got it, give me a moment.', 'Right, on it.'] },
+  question: { key: 'ackQuestion', phrases: ['Good question, one sec.', 'Let me think.', 'Let me see.', 'One moment.', 'Give me a second.', 'Let me have a think.'] },
+  request: { key: 'ackRequest', phrases: ['On it.', 'Sure, on it.', 'Okay, doing that now.', 'Got it, give me a moment.', 'Right, on it.', 'Leave it with me.', 'Starting on that now.'] },
   closing: { key: 'ackClosing', phrases: ['Okay.', 'Sure.', 'Cool.', 'Alright.'] },
-  other: { key: 'ackPhrases', phrases: ['Mm-hm.', 'Right.', 'Okay, one sec.', 'Got it.'] }
+  other: { key: 'ackPhrases', phrases: ['Right, one moment.', 'Okay, one sec.', 'Got it.', 'Understood.', 'Noted, one sec.'] }
 }
 export const DEFAULT_ACKS = ACK_SETTINGS.other.phrases
 const ACK_KINDS = Object.keys(ACK_SETTINGS) as AckKind[]
