@@ -4,8 +4,11 @@
 // What works where (checked against Orca chats, 2026-12-13):
 //   - Claude chats take chat commands as messages: "/model sonnet" switches the model in place,
 //     "/effort high" the effort, "/compact" compacts. Each must be sent on its own.
-//   - Pi chats don't: a "/model …" message goes to the model as text. So for Pi (and any agent
-//     not known to take them) a model or effort change starts a fresh chat on it instead, which
+//   - Pi chats don't: a "/model …" message goes to the model as text. With the voice-switch Pi
+//     extension (pi-extension/voice-switch.ts, in ~/.pi/agent/extensions) they take
+//     "/voice-model <provider>/<id> [level]" and "/voice-thinking <level>", which Pi runs before the
+//     model sees anything, so they switch in place too (checked 2026-12-14). Without it, and for
+//     any other agent, a model or effort change starts a fresh chat on it instead, which
 //     `orca agent launch --model --effort` does for every agent (Pi's effort becomes --thinking).
 import {
   effortFor,
@@ -34,6 +37,8 @@ export type CommandDeps = {
   // Whether the server behind a local model answers: true or false for a model on this machine,
   // null when it isn't a local one (a cloud model) or can't be told.
   serverUp(agent: string, modelId: string): Promise<boolean | null>
+  // Whether this agent's chats switch model and effort in place. Default: the IN_PLACE agents.
+  switchesInPlace?(agent: string): boolean
   log(message: string): void
 }
 
@@ -95,14 +100,18 @@ async function changeChat(
     picked = found
   }
   const agent = picked?.agent ?? chat.agent
-  const inPlace = cmd.kind !== 'new' && !chat.start && IN_PLACE.has(agent) && agent === chat.agent
+  const switches = deps.switchesInPlace?.(agent) ?? IN_PLACE.has(agent)
+  const inPlace = cmd.kind !== 'new' && !chat.start && switches && agent === chat.agent
 
   // The model the effort is checked against: the one asked for, else this chat's when known.
   let effortModel: CatalogModel | null = picked?.model ?? null
   if (!effortModel && cmd.effort) {
     const all = await deps.models(agent, ctx.workspaceId, chat.envArgs)
     const runs = ctx.launched.get(chat.sessionId)
-    effortModel = all.find((m) => modelId(m) === runs || m.id === runs) ?? (inPlace || cmd.kind === 'new' ? all.find((m) => m.isDefault) ?? null : null)
+    // A Claude chat not started here runs the default; a Pi chat may run anything, and Pi itself
+    // brings a level its model lacks to the nearest one it has.
+    const byDefault = cmd.kind === 'new' || (inPlace && IN_PLACE.has(agent))
+    effortModel = all.find((m) => modelId(m) === runs || m.id === runs) ?? (byDefault ? all.find((m) => m.isDefault) ?? null : null)
     if (!effortModel && !inPlace)
       return { say: `I don't know which model this ${AGENT_NAMES[agent] ?? agent} chat is on. Say the model too, like "Orca, new chat with Qwen on high".` }
   }
@@ -115,15 +124,18 @@ async function changeChat(
   const effortWords = effort ? `, ${effortName(effort)} effort` : ''
 
   if (inPlace) {
+    if (picked && (await deps.serverUp(agent, picked.model.id)) === false)
+      return { say: `${spokenLabel(picked.model)} isn't running. Start its server first.` }
     const sent: string[] = []
-    if (picked) {
-      sent.push(`/model ${modelId(picked.model)}`)
-      await send(deps, chat, sent[0])
+    if (agent === 'pi') {
+      if (picked) sent.push(`/voice-model ${modelId(picked.model)}${effort ? ` ${effort}` : ''}`)
+      else sent.push(`/voice-thinking ${effort}`)
+    } else {
+      if (picked) sent.push(`/model ${modelId(picked.model)}`)
+      if (effort) sent.push(`/effort ${effort}`)
     }
-    if (effort) {
-      sent.push(`/effort ${effort}`)
-      await send(deps, chat, sent[sent.length - 1])
-    }
+    for (const text of sent) await send(deps, chat, text)
+    if (picked) ctx.launched.set(chat.sessionId, modelId(picked.model))
     return { say: picked ? `Switched to ${spokenLabel(picked.model)}${effortWords}.` : `Effort set to ${effortName(effort!)}.`, sent }
   }
 

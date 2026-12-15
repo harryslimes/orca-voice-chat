@@ -656,8 +656,15 @@ function commandDeps(cli: string): Parameters<typeof runCommand>[2] {
         return []
       }
     },
-    serverUp: (agent, modelId) => localServerUp(agent, modelId)
+    serverUp: (agent, modelId) => localServerUp(agent, modelId),
+    switchesInPlace: (agent) => agent === 'claude' || (agent === 'pi' && piSwitchInstalled())
   }
+}
+
+// The Pi extension that lets a Pi chat change model and thinking level in place (see runcommand.ts).
+// Pi loads extensions when a chat starts, so a chat opened before it was installed lacks it.
+export function piSwitchInstalled(dir = join(homedir(), '.pi', 'agent', 'extensions')): boolean {
+  return existsSync(join(dir, 'voice-switch.ts'))
 }
 
 // Whether a Pi model's server answers, when it is on this machine: the provider (the model id's

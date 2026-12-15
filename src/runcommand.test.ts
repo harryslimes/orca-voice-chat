@@ -120,6 +120,33 @@ test('effort alone in a Pi chat uses the model it was started on, and refuses a 
   assert.match(unknown.say, /I don't know which model this Pi chat is on/)
 })
 
+test('with the voice-switch extension a Pi chat switches in place, in one message', async () => {
+  const withSwitch = (up: Record<string, boolean>) => {
+    const f = fake(up)
+    f.deps.switchesInPlace = (agent) => agent === 'claude' || agent === 'pi'
+    return f
+  }
+  const launched = new Map<string, string>()
+  const a = withSwitch({ ijah: true })
+  const out = await runCommand(say('Orca, switch to Ijah Qwen on high'), ctx(piChat, launched), a.deps)
+  assert.deepEqual(a.calls, ['agent send --id p1 --text /voice-model ijah/Qwen3.8-Flash-Next-native high'])
+  assert.equal(out.say, 'Switched to Qwen3.8 Flash-Next, high effort.')
+  assert.equal(out.adopt, undefined)
+  assert.equal(launched.get('p1'), 'ijah/Qwen3.8-Flash-Next-native', 'the chat now runs it, for a later effort')
+
+  // Effort alone: checked against the model it now runs; on an unknown model Pi picks the nearest level.
+  const b = withSwitch({})
+  assert.equal((await runCommand(say('Orca, effort medium'), ctx(piChat, launched), b.deps)).say, 'Ijah Qwen3.8 Flash-Next takes thinking off, low, high or extra high.')
+  assert.equal((await runCommand(say('Orca, thinking off'), ctx(piChat), b.deps)).say, 'Effort set to thinking off.')
+  assert.deepEqual(b.calls, ['agent send --id p1 --text /voice-thinking off'])
+
+  // A local server that is down: nothing sent. A new chat is still a new chat.
+  const c = withSwitch({ ijah: false, 'splash-oq8e': true })
+  assert.equal((await runCommand(say('Orca, switch to Ijah Qwen'), ctx(piChat), c.deps)).say, "Qwen3.8 Flash-Next isn't running. Start its server first.")
+  await runCommand(say('Orca, new chat with Splash Qwen'), ctx(piChat), c.deps)
+  assert.match(c.calls[0], /^agent launch --agent pi .* --model splash-oq8e\/local\/qwen4-35b-a3b-oq8e$/)
+})
+
 test('a plain new chat uses the agent default; with an effort it names the default model', async () => {
   const { deps, calls } = fake()
   assert.equal((await runCommand(say('Orca, new chat'), ctx(claudeChat), deps)).say, 'New chat.')
