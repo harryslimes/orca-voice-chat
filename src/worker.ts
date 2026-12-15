@@ -634,6 +634,10 @@ async function orcaJson<T>(cli: string, args: string[], timeoutMs?: number): Pro
 
 // How long a command that asked "yes or no?" waits for the answer.
 const COMMAND_CONFIRM_MS = 30_000
+// After a voice command sends the chat something, what the chat says for a while is the command's
+// echo ("Set model to Sonnet 5.5 …"), already said in the command's own spoken line, so the
+// unprompted reader leaves it.
+const COMMAND_QUIET_MS = 10_000
 // The model catalogue barely changes; a minute saves a CLI call per command.
 const CATALOG_TTL_MS = 60_000
 const catalogs = new Map<string, { at: number; models: CatalogModel[] }>()
@@ -896,6 +900,8 @@ class VoiceSession {
   private tickQueued = false
   // Voice replies still settling which messages they read: nothing unprompted is spoken meanwhile.
   private syncs = 0
+  // Until when new chat messages are a voice command's echo (see COMMAND_QUIET_MS).
+  private commandQuietUntil = 0
 
   get chat(): Chat | null {
     return this.target?.chat ?? null
@@ -1554,6 +1560,7 @@ class VoiceSession {
     }
     const now = Date.now()
     this.watch.observe(r.entries, now)
+    if (now < this.commandQuietUntil) return this.watch.observe(r.entries, now, -1)
     if (!this.quietForWatch()) return
     for (const p of this.watch.speak(r.state !== undefined && r.state !== 'working', now)) this.speakUnprompted(p)
   }
@@ -1841,6 +1848,7 @@ class VoiceSession {
       orca.log(`voice command ${JSON.stringify(cmd)}${out.sent ? ` sent ${JSON.stringify(out.sent)}` : ''}: ${out.say}`)
       if (out.adopt) this.target.adopt(out.adopt)
       if (out.confirm) this.pendingCommand = { cmd: out.confirm, chat, at: Date.now() }
+      if (out.sent?.length) this.commandQuietUntil = Date.now() + COMMAND_QUIET_MS
       say = out.say
     } catch (err) {
       orca.log(`voice command ${JSON.stringify(cmd)} failed: ${String(err)}`)
