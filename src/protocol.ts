@@ -25,6 +25,11 @@ export type VoiceState = {
   navArmed?: boolean
   // Sticky command mode: every turn is navigation until it is left.
   commandMode?: boolean
+  // Custom recording commands (experimental): a recording in progress, the command that applies where voice is
+  // aimed (null: none), and how the last recording went.
+  recording?: { label: string; stopPhrase: string; maxSeconds: number } | null
+  recordCommand?: { label: string; startPhrase: string; stopPhrase: string } | null
+  recordNote?: { ok: boolean; text: string } | null
 }
 export type Device = { name: string; description: string }
 export type SttModel = { id: string; description: string; available: boolean }

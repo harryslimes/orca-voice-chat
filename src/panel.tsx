@@ -30,6 +30,9 @@ const outputMatch = atom('')
 const replaying = atom(false)
 const navArmed = atom(false)
 const commandMode = atom(false)
+const recording = atom<VoiceState['recording']>(null)
+const recordCommand = atom<VoiceState['recordCommand']>(null)
+const recordNote = atom<VoiceState['recordNote']>(null)
 const sttModels = atom<SttModel[]>([])
 const sttDefault = atom('')
 const sttCurrent = atom('')
@@ -135,6 +138,9 @@ function applyState(s: VoiceState): void {
   set(replaying, s.replaying ?? false)
   set(navArmed, s.navArmed ?? false)
   set(commandMode, s.commandMode ?? false)
+  set(recording, s.recording ?? null)
+  set(recordCommand, s.recordCommand ?? null)
+  set(recordNote, s.recordNote ?? null)
   set(sttInUse, s.stt ?? '')
   set(sttNotice, s.sttNotice ?? '')
   if (s.mode) set(pinned, s.mode === 'pinned')
@@ -505,6 +511,17 @@ export default function Panel() {
         {read(navOn) && isOn && read(navArmed) ? <Text size="sm">Navigation: the next turn is a command, not for the chat.</Text> : null}
         {read(navOn) && read(commandMode) ? <Text size="sm">Command mode: every turn is navigation. Press the command-mode key again or say “Orca, stop” to leave.</Text> : null}
         {isOn && read(sttNotice) ? <Callout tone="warning">{read(sttNotice)}</Callout> : null}
+        {isOn && read(recording) ? (
+          <Callout tone="danger">{`Recording… for ${read(recording)!.label}. Say “${read(recording)!.stopPhrase}” to send it (stops by itself after ${read(recording)!.maxSeconds} s).`}</Callout>
+        ) : null}
+        {isOn && !read(recording) && read(recordCommand) ? (
+          <Text muted size="xs">{`Say “${read(recordCommand)!.startPhrase}” to record for ${read(recordCommand)!.label}.`}</Text>
+        ) : null}
+        {isOn && !read(recording) && read(recordNote) ? (
+          <Text size="sm" tone={read(recordNote)!.ok ? 'success' : 'danger'}>
+            {read(recordNote)!.text}
+          </Text>
+        ) : null}
         <Row gap="sm" wrap>
           <Button
             icon={isOn ? 'stop' : 'play'}

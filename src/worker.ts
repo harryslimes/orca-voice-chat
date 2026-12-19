@@ -28,6 +28,24 @@ import { COMMAND_MODE_OFF, COMMAND_MODE_ON, commandKeyAction, entersCommandMode,
 import { navOffReply, navigationOn, navigationSettingChanged, requestNav, startNavigation, tellSpoken } from './navigation'
 import type { VoiceControl } from './nav/index.ts'
 import { UnpromptedReader, type Speech } from './unprompted'
+import {
+  RECORD_MAX_SECONDS_DEFAULT,
+  RECORD_MIN_MS,
+  RecordGate,
+  Recorder,
+  TurnSpans,
+  commandForWorkspace,
+  remoteAliases,
+  repoIdOf,
+  cueTone,
+  mergedStopCut,
+  parseRecordCommands,
+  uploadRecording,
+  workspaceKeys,
+  type RecordAction,
+  type RecordCommand,
+  type WorkspaceInfo
+} from './recording'
 
 const RATE = 24000
 // The answer is sent before its audio comes back: wait this long for the first of it before closing.
@@ -146,6 +164,7 @@ export default function activate(api: OrcaWorkerApi): void {
     if (session && (key === 'patience' || key === 'turnTaking')) void session.applyTurnSettings()
     if (session && (key === 'acknowledge' || key.startsWith('ack'))) void session.loadAcks()
     if (session && key.startsWith('nav')) void session.loadNavSettings()
+    if (session && key.startsWith('record')) void session.loadRecordSettings()
     navigationSettingChanged(key)
     if (session && key === 'sttModel') void setting('sttModel', '').then((m) => session?.applySttModel(m))
     if (session && key === 'targetMode') void targetMode().then((m) => session?.setMode(m))
@@ -507,7 +526,10 @@ function voiceState(): VoiceState & { aec: boolean; mode: TargetMode; notice: st
     mic: session?.deviceNames.mic ?? '',
     speaker: session?.deviceNames.speaker ?? '',
     navArmed: session?.navArmedNow() ?? false,
-    commandMode: session?.inCommandMode() ?? false
+    commandMode: session?.inCommandMode() ?? false,
+    recording: session?.recordingNow() ?? null,
+    recordCommand: session?.recordCmd ? { label: session.recordCmd.label, startPhrase: session.recordCmd.startPhrase, stopPhrase: session.recordCmd.stopPhrase } : null,
+    recordNote: session?.recordNote ?? null
   }
 }
 
@@ -669,7 +691,7 @@ export function deactivate(): void {
   session?.stop('stopped')
 }
 
-type Status = 'off' | 'connecting' | 'listening' | 'talking' | 'sending' | 'thinking' | 'speaking' | 'error' | 'navigation' | 'command'
+type Status = 'off' | 'connecting' | 'listening' | 'talking' | 'sending' | 'thinking' | 'speaking' | 'error' | 'navigation' | 'command' | 'recording'
 
 function setStatus(status: Status, title = '', detail = ''): void {
   const label: Record<Status, string> = {
@@ -682,10 +704,11 @@ function setStatus(status: Status, title = '', detail = ''): void {
     speaking: 'Voice: speaking',
     error: 'Voice: error',
     navigation: 'Navigation',
-    command: 'Command mode'
+    command: 'Command mode',
+    recording: 'Recording…'
   }
   const tone =
-    status === 'off' ? 'neutral' : status === 'error' ? 'danger' : status === 'speaking' ? 'success' : 'accent'
+    status === 'off' ? 'neutral' : status === 'error' || status === 'recording' ? 'danger' : status === 'speaking' ? 'success' : 'accent'
   void orca.host
     .call('statusBar.update', {
       id: STATUS_ID,
@@ -958,6 +981,22 @@ class VoiceSession {
   private tickQueued = false
   // Voice replies still settling which messages they read: nothing unprompted is spoken meanwhile.
   private syncs = 0
+  // Custom recording commands (experimental, src/recording.ts). A copy of the mic with its place on the server's
+  // clock, each turn's speech span, and the state machine. `recordCmd` is the command for the target's project.
+  private recorder = new Recorder(RATE)
+  private spans = new TurnSpans()
+  private recordGate = new RecordGate({ cut: (span, cmd) => mergedStopCut(this.recorder.slice(span.start, span.end), RATE, cmd.stopPhrase.split(' ').length) })
+  private recordOn = false
+  private recordCmds: RecordCommand[] = []
+  private recordMaxMs = RECORD_MAX_SECONDS_DEFAULT * 1000
+  recordCmd: RecordCommand | null = null
+  private recordKey = ''
+  private recordTimer: ReturnType<typeof setTimeout> | null = null
+  private recordSeq = 0
+  // The last recording's outcome, for the panel.
+  recordNote: { ok: boolean; text: string } | null = null
+  // Workspace id -> what it is known by (see workspaceInfo); projects don't move.
+  private workspaceInfos = new Map<string, WorkspaceInfo>()
 
   get chat(): Chat | null {
     return this.target?.chat ?? null
@@ -987,6 +1026,7 @@ class VoiceSession {
         changed: () => {
           if (this.stopped) return
           this.status(this.lastStatus, this.lastDetail)
+          void this.refreshRecordTarget()
           postState()
         },
         announce: (c) => this.announce(c),
@@ -1009,6 +1049,7 @@ class VoiceSession {
     this.server = server
     await this.loadAcks()
     await this.loadNavSettings()
+    await this.loadRecordSettings()
     await this.connect()
     this.startWatch()
     orca.log(
@@ -1134,11 +1175,13 @@ class VoiceSession {
       takeMic('session', frame)
       if (takingSessionMic()) return
       this.live.add(frame)
-      if (this.push && !this.talking) return
-      if (this.replaying()) return
+      // While recording the mic always goes to the server, push to talk or not, so the stop phrase is heard.
+      const recording = this.recordGate.recording() !== null
       const ws = this.ws
-      if (ws && ws.readyState === WebSocket.OPEN)
-        ws.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: frame.toString('base64') }))
+      const open = ws !== null && ws.readyState === WebSocket.OPEN
+      const send = open && (recording || ((!this.push || this.talking) && !this.replaying()))
+      this.recorder.add(frame, send)
+      if (send) ws.send(JSON.stringify({ type: 'input_audio_buffer.append', audio: frame.toString('base64') }))
     })
     audio.on('ended', (reason) => {
       if (current()) this.stop('error', reason)
@@ -1184,6 +1227,12 @@ class VoiceSession {
   private status(status: Status, detail = ''): void {
     // In command mode the resting state says so: the status bar shows "Command mode".
     if (this.commandMode && (status === 'listening' || status === 'navigation')) status = 'command'
+    // While recording the status bar says so, whatever else is going on (a reconnect and errors aside).
+    const rec = this.recordGate.recording()
+    if (rec && status !== 'connecting' && status !== 'error' && status !== 'off') {
+      status = 'recording'
+      detail = `Recording for ${rec.cmd.label}: say “${rec.cmd.stopPhrase}” to send`
+    }
     this.lastStatus = status
     this.lastDetail = detail
     const t = this.target
@@ -1290,6 +1339,7 @@ class VoiceSession {
       !this.talking &&
       !this.hearing &&
       !this.responding &&
+      this.recordGate.recording() === null &&
       (this.audio?.queuedSamples() ?? 0) === 0 &&
       (this.reply === null || this.reply.cancelled)
     )
@@ -1358,6 +1408,9 @@ class VoiceSession {
       })
     })
     this.ws = ws
+    // The server's audio clock starts again at 0 on a new connection.
+    this.recorder.reconnected()
+    this.spans.clear()
     // A new connection starts on the server's default whatever the last one was on.
     this.sttSent = null
     this.sttNotice = ''
@@ -1407,6 +1460,9 @@ class VoiceSession {
     this.stopped = true
     this.disarmNav()
     this.clearListen()
+    // A recording in progress is sent, not lost.
+    const rec = this.recordGate.end(this.recorder.now(), 'voice off')
+    if (rec.kind === 'stop') void this.finishRecording(rec)
     orca.log(`voice off (${why})`)
     if (this.diagTimer) {
       clearInterval(this.diagTimer)
@@ -1606,13 +1662,18 @@ class VoiceSession {
       this.audio?.flush() // talking over a reply stops it
       this.send({ type: 'input_audio_buffer.clear' })
       this.talking = true
-      this.target?.latch()
-      this.beginLive()
+      // In push to talk the key presses are the turn's span (there are no speech events).
+      this.spans.started(this.recorder.now())
+      if (!this.recordGate.recording()) {
+        this.target?.latch()
+        this.beginLive()
+      }
       postPanel('voice.hearing', { speaking: true })
       this.status('talking', 'Press Ctrl+Shift+Space again to send')
       return 'Talking: press again to send'
     }
     this.talking = false
+    this.spans.stopped(this.recorder.now())
     postPanel('voice.hearing', { speaking: false })
     this.send({ type: 'input_audio_buffer.commit' })
     this.status('sending')
@@ -1751,15 +1812,19 @@ class VoiceSession {
     switch (ev.type) {
       case 'input_audio_buffer.speech_started':
         this.speech.started(ev, this.playingNow())
+        this.spans.started(this.serverSample(ev.audio_start_ms), itemIdOf(ev))
         this.hearing = true
-        this.target?.latch()
         if (this.liveDrop) clearTimeout(this.liveDrop)
+        // While recording, humming and whistling are not a turn for anyone: no target, no live text.
+        if (this.recordGate.recording()) break
+        this.target?.latch()
         postPanel('voice.hearing', { speaking: true })
         this.beginLive()
         break
       case 'input_audio_buffer.speech_stopped':
         this.speechStoppedAt = Date.now()
         this.speech.stopped(ev, this.playingNow())
+        this.spans.stopped(this.serverSample(ev.audio_end_ms), itemIdOf(ev))
         this.hearing = false
         postPanel('voice.hearing', { speaking: false })
         // Fallback for servers that drop a turn silently instead of sending
@@ -1781,6 +1846,7 @@ class VoiceSession {
         // Someone else's voice: the server drops the segment, so no transcript comes for it. Take its
         // live line down and let go of the target, as a failed transcript would.
         this.speech.take()
+        this.spans.take(itemIdOf(ev), this.recorder.now())
         if (this.liveDrop) clearTimeout(this.liveDrop)
         this.liveDrop = null
         const key = this.liveKey
@@ -1809,9 +1875,11 @@ class VoiceSession {
         orca.log(`turn dropped: ${ev.error?.code ?? 'unknown'}`)
         this.speech.take()
         const id = String(ev.item_id)
+        this.spans.take(itemIdOf(ev), this.recorder.now())
         // The turn that cut the reply off was then thrown away: without a word from us the user
-        // is left in silence, not knowing whether they were heard.
-        if (ev.interrupted === true || Date.now() - this.interruptedAt < INTERRUPT_GRACE_MS) {
+        // is left in silence, not knowing whether they were heard. Not while recording: that is humming.
+        if (this.recordGate.recording()) this.interruptedAt = 0
+        else if (ev.interrupted === true || Date.now() - this.interruptedAt < INTERRUPT_GRACE_MS) {
           this.interruptedAt = 0
           this.sayLocal(DIDNT_CATCH)
         }
@@ -1833,6 +1901,15 @@ class VoiceSession {
           ...this.speech.take(),
           peakDbfs: peakDbfs(this.live.turnAudio(), RATE),
           deliberate: this.push || !this.filterOn
+        }
+        // Recording commands come first: while recording every turn is dropped, navigation included.
+        const span = this.spans.take(itemIdOf(ev), this.recorder.now())
+        const rec = this.recordGate.onTurn(transcript, span, this.recordCmd, this.recorder.now())
+        if (rec.kind !== 'pass') {
+          const shown = this.liveKey ?? id
+          this.endLive()
+          this.onRecordAction(id, transcript, rec, shown)
+          break
         }
         // Navigation is taken out before judge(), which remembers the last turn sent and any
         // continued turn: a navigation turn must leave that memory as it was.
@@ -1870,7 +1947,8 @@ class VoiceSession {
       case 'response.audio.delta':
         this.responding = true
         if (this.navTiming) this.logNavTiming()
-        if (ev.delta && !this.muted && !speechMuted) {
+        // Nothing is played while recording: it would end up in the recording.
+        if (ev.delta && !this.muted && !speechMuted && !this.recordGate.recording()) {
           const pcm = Buffer.from(String(ev.delta), 'base64')
           if (this.replaying()) this.endReplay()
           this.audio?.play(pcm)
@@ -1964,6 +2042,160 @@ class VoiceSession {
     }
     if (verdict.keep && full) this.lastSent = { norm: normalise(full), at: now, itemId }
     return verdict
+  }
+
+  // ---------------------------------------------------------------- recording commands
+
+  // The local sample at a server timestamp (audio_start_ms / audio_end_ms); now when there is none.
+  private serverSample(ms: unknown): number {
+    return typeof ms === 'number' && Number.isFinite(ms) ? this.recorder.atServerMs(ms) : this.recorder.now()
+  }
+
+  async loadRecordSettings(): Promise<void> {
+    this.recordOn = (await setting('recordEnabled', false)) === true
+    const parsed = parseRecordCommands(String(await setting('recordCommands', '')))
+    this.recordCmds = parsed.commands
+    for (const e of parsed.errors) orca.log(`recording commands: ${e}`)
+    const secs = Number(await setting('recordMaxSeconds', RECORD_MAX_SECONDS_DEFAULT))
+    this.recordMaxMs = (Number.isFinite(secs) && secs > 0 ? Math.min(secs, 3600) : RECORD_MAX_SECONDS_DEFAULT) * 1000
+    await this.refreshRecordTarget()
+  }
+
+  // Which recording command applies where voice is aimed now: the one whose project names the target workspace (its
+  // project, its id, its repo or folder name; see workspaceKeys). A workspace on a paired server isn't in this
+  // desktop's workspace.list: its repo id and path come from its id, and that server's repo and project lists name it.
+  private async refreshRecordTarget(): Promise<void> {
+    const ws = this.target?.targetWorkspace() ?? null
+    let cmd: RecordCommand | null = null
+    let info: WorkspaceInfo | null = null
+    if (this.recordOn && this.recordCmds.length && ws) {
+      info = await this.workspaceInfo(ws, this.target?.chat.envArgs ?? [])
+      if (this.target?.targetWorkspace() !== ws) return // moved on while looking; that refresh decides
+      cmd = commandForWorkspace(this.recordCmds, info)
+    }
+    // Logged when the answer or the workspace changes, so the log says why a command does or doesn't apply.
+    const key = `${this.recordOn}|${ws}|${JSON.stringify(cmd)}|${this.recordCmds.length}`
+    this.recordCmd = cmd
+    if (key !== this.recordKey) {
+      this.recordKey = key
+      const where = ws ? `${ws}, known as ${info ? workspaceKeys(info).join(' / ') : '?'}` : 'no target'
+      orca.log(cmd ? `recording commands: "${cmd.startPhrase}" / "${cmd.stopPhrase}" active (${cmd.project}; ${where})` : `recording commands: none here (${this.recordOn ? `${this.recordCmds.length} configured; ${where}` : 'off'})`)
+      postState()
+    }
+  }
+
+  private async workspaceInfo(ws: string, envArgs: string[]): Promise<WorkspaceInfo> {
+    const cached = this.workspaceInfos.get(ws)
+    if (cached) return cached
+    let info: WorkspaceInfo = { id: ws }
+    let complete = true
+    try {
+      const list = (await orca.host.call('workspace.list', {})).workspaces as { id: string; path?: string; project?: string | null; projectId?: string | null }[]
+      const row = list.find((w) => w.id === ws)
+      if (row) info = { id: ws, path: row.path, project: row.project, projectId: row.projectId }
+    } catch (err) {
+      complete = false
+      orca.log(`recording commands: couldn't list workspaces: ${errorText(err)}`)
+    }
+    const repoId = repoIdOf(ws)
+    if (!info.project && repoId && envArgs.length) {
+      try {
+        const [repos, projects] = await Promise.all([
+          orcaJson<{ repos?: { id: string; displayName?: string; path?: string }[] }>(this.cli, ['repo', 'list', ...envArgs], 10_000),
+          orcaJson<{ projects?: { id: string; displayName?: string; sourceRepoIds?: string[] }[] }>(this.cli, ['project', 'list', ...envArgs], 10_000).catch(() => ({ projects: [] }))
+        ])
+        info.aliases = remoteAliases(repoId, repos.repos ?? [], projects.projects ?? [])
+      } catch (err) {
+        complete = false
+        orca.log(`recording commands: couldn't read the repos on ${envArgs.join(' ')}: ${errorText(err)}`)
+      }
+    }
+    // A failed lookup is tried again at the next refresh.
+    if (complete) this.workspaceInfos.set(ws, info)
+    return info
+  }
+
+  private onRecordAction(itemId: string, transcript: string, a: RecordAction, shown: string): void {
+    // The server holds a turn open until it is answered; these turns get no reply.
+    this.replyDone(itemId)
+    this.target?.unlatch()
+    const heard = transcript.trim()
+    if (a.kind === 'drop') {
+      orca.log(`recording: dropped (${a.why}) "${heard.slice(0, 60)}"`)
+      if (a.why === 'not recording') postPanel('voice.heard', { itemId: shown, text: `${heard} → not recording`, final: true, at: Date.now() })
+      else postPanel('voice.heard.dropped', { itemId: shown })
+      return
+    }
+    if (a.kind === 'start') {
+      orca.log(`recording: started for ${a.cmd.label} at sample ${a.from}`)
+      // Nothing may talk over the recording: a reply being read stops (the chat keeps it), queued speech goes.
+      this.reply?.stop()
+      if (this.responding) this.muted = true
+      this.audio?.flush()
+      this.recorder.hold(a.from, this.recordMaxMs)
+      this.recordNote = null
+      const seq = ++this.recordSeq
+      if (this.recordTimer) clearTimeout(this.recordTimer)
+      this.recordTimer = setTimeout(() => {
+        if (seq !== this.recordSeq || this.stopped) return
+        const rec = this.recordGate.recording()
+        if (!rec) return
+        const end = this.recordGate.end(Math.min(this.recorder.now(), rec.from + (this.recordMaxMs * RATE) / 1000), 'max')
+        if (end.kind === 'stop') void this.finishRecording(end)
+      }, this.recordMaxMs)
+      this.audio?.play(cueTone('start', RATE))
+      postPanel('voice.heard', { itemId: shown, text: `${heard} → recording for ${a.cmd.label}`, final: true, at: Date.now() })
+      this.status('recording')
+      postState()
+      return
+    }
+    if (a.kind === 'stop') {
+      postPanel('voice.heard', { itemId: shown, text: `${heard} → sending to ${a.cmd.label}`, final: true, at: Date.now() })
+      void this.finishRecording(a)
+    }
+  }
+
+  // Cuts the recording out of the mic copy, sends it, and says how that went.
+  private async finishRecording(a: RecordAction & { kind: 'stop' }): Promise<void> {
+    this.recordSeq++
+    if (this.recordTimer) clearTimeout(this.recordTimer)
+    this.recordTimer = null
+    const to = Math.min(a.to, a.from + (this.recordMaxMs * RATE) / 1000)
+    const pcm = this.recorder.slice(a.from, to)
+    this.recorder.release()
+    const seconds = pcm.length / 2 / RATE
+    orca.log(`recording: stopped (${a.why}${a.merged ? ', stop phrase merged with the turn before it' : ''}), ${seconds.toFixed(2)} s for ${a.cmd.label}`)
+    if (!this.stopped) {
+      this.audio?.play(cueTone('stop', RATE))
+      this.status('listening')
+    }
+    let note: { ok: boolean; text: string }
+    if (seconds * 1000 < RECORD_MIN_MS) note = { ok: false, text: `Nothing recorded for ${a.cmd.label}.` }
+    else {
+      if (!this.stopped) {
+        this.recordNote = { ok: true, text: `Sending ${seconds.toFixed(0)} s to ${a.cmd.label}…` }
+        postState()
+      }
+      const r = await uploadRecording(a.cmd, wav(pcm), seconds, new Date(), (url, init) => fetch(url, init))
+      note = { ok: r.ok, text: r.message }
+      orca.log(`recording: ${r.message}`)
+    }
+    if (a.why === 'max') note.text = `Reached the ${Math.round(this.recordMaxMs / 1000)} second limit. ${note.text}`
+    if (!note.ok && this.stopped) void orca.host.call('notifications.show', { title: 'Voice chat', body: note.text }).catch(() => undefined)
+    if (this.stopped) return
+    this.recordNote = note
+    postState()
+    // Said once things are quiet enough; synthesised straight from the server, not kept in the phrase cache.
+    void synthesize(this.server, this.voice, note.text)
+      .then((pcm2) => {
+        if (!this.stopped && !this.recordGate.recording()) this.audio?.play(pcm2)
+      })
+      .catch((err) => orca.log(`recording: couldn't say "${note.text}": ${errorText(err)}`))
+  }
+
+  recordingNow(): { label: string; stopPhrase: string; maxSeconds: number } | null {
+    const rec = this.recordGate.recording()
+    return rec ? { label: rec.cmd.label, stopPhrase: rec.cmd.stopPhrase, maxSeconds: Math.round(this.recordMaxMs / 1000) } : null
   }
 
   async loadNavSettings(): Promise<void> {
@@ -2234,6 +2466,11 @@ class VoiceSession {
     this.reply = tracker
     tracker.start()
   }
+}
+
+// A server event's item id, when it names one.
+function itemIdOf(ev: Record<string, any>): string | undefined {
+  return typeof ev.item_id === 'string' && ev.item_id ? ev.item_id : undefined
 }
 
 function wordCount(text: string): number {

@@ -279,6 +279,11 @@ export class ChatTarget {
     this.releaseWaiters()
   }
 
+  // The workspace the target chat is in (the focused one in follow mode; where the pin is when pinned).
+  targetWorkspace(): string {
+    return this.workspaceId
+  }
+
   focusedWorkspace(): string | null {
     return this.focused?.workspaceId ?? null
   }
