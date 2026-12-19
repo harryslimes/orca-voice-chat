@@ -23,7 +23,7 @@ import { ENROL_SECONDS, NO_SPEAKER_CAPS, SpeakerApi, TEST_SECONDS, resamplePcm16
 import { ActiveTabReader } from './activetab'
 import { describeDevices, listDevices } from './devices'
 import { lastReplySpeech, speechPieces } from './replay'
-import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
+import { ChatLocator, ChatTarget, serverWorkspaceId, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
 import { COMMAND_MODE_OFF, COMMAND_MODE_ON, commandKeyAction, entersCommandMode, exitsCommandMode, DEFAULT_WAKE_WORDS, NAV_ARM_MS, NAV_FOLLOW_MS, NAV_LISTEN_MS, NAV_SPEAK_MAX_MS, armsNextTurn, detectNav, navKeyAction, opensFollowUp, parseWakeWords, type NavAnswer, type NavDecision } from './navgate'
 import { navOffReply, navigationOn, navigationSettingChanged, requestNav, startNavigation, tellSpoken } from './navigation'
 import type { VoiceControl } from './nav/index.ts'
@@ -986,6 +986,7 @@ class VoiceSession {
   private recordCmds: RecordCommand[] = []
   private recordMaxMs = RECORD_MAX_SECONDS_DEFAULT * 1000
   recordCmd: RecordCommand | null = null
+  private recordKey = ''
   private recordTimer: ReturnType<typeof setTimeout> | null = null
   private recordSeq = 0
   // The last recording's outcome, for the panel.
@@ -2071,12 +2072,18 @@ class VoiceSession {
           orca.log(`recording commands: couldn't list workspaces: ${errorText(err)}`)
         }
       }
-      cmd = commandForProject(this.recordCmds, row)
+      // A workspace Orca's list doesn't hold (a paired server's folder workspace, such as a bot's home) is matched by
+      // its own id, without the paired server's prefix: for a folder workspace that is also its project's id.
+      cmd = commandForProject(this.recordCmds, row ?? { projectId: serverWorkspaceId(ws) })
       if (this.target?.targetWorkspace() !== ws) return // moved on while listing; that refresh decides
     }
-    if (cmd?.wakeWord !== this.recordCmd?.wakeWord || cmd?.url !== this.recordCmd?.url) {
-      orca.log(cmd ? `recording commands: "${cmd.startPhrase}" / "${cmd.stopPhrase}" active (${cmd.project})` : 'recording commands: none here')
-      this.recordCmd = cmd
+    // Logged when the answer or the workspace changes, so the log says why a command does or doesn't apply.
+    const key = `${this.recordOn}|${ws}|${JSON.stringify(cmd)}|${this.recordCmds.length}`
+    this.recordCmd = cmd
+    if (key !== this.recordKey) {
+      this.recordKey = key
+      const where = ws ? `${ws}, project ${JSON.stringify(this.projectOf.get(ws)?.project ?? null)} ${this.projectOf.get(ws)?.projectId ?? '(not in workspace.list)'}` : 'no target'
+      orca.log(cmd ? `recording commands: "${cmd.startPhrase}" / "${cmd.stopPhrase}" active (${cmd.project}; ${where})` : `recording commands: none here (${this.recordOn ? `${this.recordCmds.length} configured; ${where}` : 'off'})`)
       postState()
     }
   }
