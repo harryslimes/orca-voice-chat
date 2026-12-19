@@ -23,7 +23,7 @@ import { ENROL_SECONDS, NO_SPEAKER_CAPS, SpeakerApi, TEST_SECONDS, resamplePcm16
 import { ActiveTabReader } from './activetab'
 import { describeDevices, listDevices } from './devices'
 import { lastReplySpeech, speechPieces } from './replay'
-import { ChatLocator, ChatTarget, serverWorkspaceId, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
+import { ChatLocator, ChatTarget, withVoiceNote, type AnnounceSwitch, type Chat, type TargetMode } from './target'
 import { COMMAND_MODE_OFF, COMMAND_MODE_ON, commandKeyAction, entersCommandMode, exitsCommandMode, DEFAULT_WAKE_WORDS, NAV_ARM_MS, NAV_FOLLOW_MS, NAV_LISTEN_MS, NAV_SPEAK_MAX_MS, armsNextTurn, detectNav, navKeyAction, opensFollowUp, parseWakeWords, type NavAnswer, type NavDecision } from './navgate'
 import { navOffReply, navigationOn, navigationSettingChanged, requestNav, startNavigation, tellSpoken } from './navigation'
 import type { VoiceControl } from './nav/index.ts'
@@ -34,13 +34,17 @@ import {
   RecordGate,
   Recorder,
   TurnSpans,
-  commandForProject,
+  commandForWorkspace,
+  remoteAliases,
+  repoIdOf,
   cueTone,
   mergedStopCut,
   parseRecordCommands,
   uploadRecording,
+  workspaceKeys,
   type RecordAction,
-  type RecordCommand
+  type RecordCommand,
+  type WorkspaceInfo
 } from './recording'
 
 const RATE = 24000
@@ -991,8 +995,8 @@ class VoiceSession {
   private recordSeq = 0
   // The last recording's outcome, for the panel.
   recordNote: { ok: boolean; text: string } | null = null
-  // Workspace id -> its project, from workspace.list (projects don't move).
-  private projectOf = new Map<string, { project?: string | null; projectId?: string | null }>()
+  // Workspace id -> what it is known by (see workspaceInfo); projects don't move.
+  private workspaceInfos = new Map<string, WorkspaceInfo>()
 
   get chat(): Chat | null {
     return this.target?.chat ?? null
@@ -2057,35 +2061,58 @@ class VoiceSession {
     await this.refreshRecordTarget()
   }
 
-  // Which recording command applies where voice is aimed now: the target workspace's project's, if any.
+  // Which recording command applies where voice is aimed now: the one whose project names the target workspace (its
+  // project, its id, its repo or folder name; see workspaceKeys). A workspace on a paired server isn't in this
+  // desktop's workspace.list: its repo id and path come from its id, and that server's repo and project lists name it.
   private async refreshRecordTarget(): Promise<void> {
     const ws = this.target?.targetWorkspace() ?? null
     let cmd: RecordCommand | null = null
+    let info: WorkspaceInfo | null = null
     if (this.recordOn && this.recordCmds.length && ws) {
-      let row = this.projectOf.get(ws)
-      if (!row) {
-        try {
-          const list = (await orca.host.call('workspace.list', {})).workspaces as { id: string; project?: string | null; projectId?: string | null }[]
-          for (const w of list) this.projectOf.set(w.id, { project: w.project, projectId: w.projectId })
-          row = this.projectOf.get(ws)
-        } catch (err) {
-          orca.log(`recording commands: couldn't list workspaces: ${errorText(err)}`)
-        }
-      }
-      // A workspace Orca's list doesn't hold (a paired server's folder workspace, such as a bot's home) is matched by
-      // its own id, without the paired server's prefix: for a folder workspace that is also its project's id.
-      cmd = commandForProject(this.recordCmds, row ?? { projectId: serverWorkspaceId(ws) })
-      if (this.target?.targetWorkspace() !== ws) return // moved on while listing; that refresh decides
+      info = await this.workspaceInfo(ws, this.target?.chat.envArgs ?? [])
+      if (this.target?.targetWorkspace() !== ws) return // moved on while looking; that refresh decides
+      cmd = commandForWorkspace(this.recordCmds, info)
     }
     // Logged when the answer or the workspace changes, so the log says why a command does or doesn't apply.
     const key = `${this.recordOn}|${ws}|${JSON.stringify(cmd)}|${this.recordCmds.length}`
     this.recordCmd = cmd
     if (key !== this.recordKey) {
       this.recordKey = key
-      const where = ws ? `${ws}, project ${JSON.stringify(this.projectOf.get(ws)?.project ?? null)} ${this.projectOf.get(ws)?.projectId ?? '(not in workspace.list)'}` : 'no target'
+      const where = ws ? `${ws}, known as ${info ? workspaceKeys(info).join(' / ') : '?'}` : 'no target'
       orca.log(cmd ? `recording commands: "${cmd.startPhrase}" / "${cmd.stopPhrase}" active (${cmd.project}; ${where})` : `recording commands: none here (${this.recordOn ? `${this.recordCmds.length} configured; ${where}` : 'off'})`)
       postState()
     }
+  }
+
+  private async workspaceInfo(ws: string, envArgs: string[]): Promise<WorkspaceInfo> {
+    const cached = this.workspaceInfos.get(ws)
+    if (cached) return cached
+    let info: WorkspaceInfo = { id: ws }
+    let complete = true
+    try {
+      const list = (await orca.host.call('workspace.list', {})).workspaces as { id: string; path?: string; project?: string | null; projectId?: string | null }[]
+      const row = list.find((w) => w.id === ws)
+      if (row) info = { id: ws, path: row.path, project: row.project, projectId: row.projectId }
+    } catch (err) {
+      complete = false
+      orca.log(`recording commands: couldn't list workspaces: ${errorText(err)}`)
+    }
+    const repoId = repoIdOf(ws)
+    if (!info.project && repoId && envArgs.length) {
+      try {
+        const [repos, projects] = await Promise.all([
+          orcaJson<{ repos?: { id: string; displayName?: string; path?: string }[] }>(this.cli, ['repo', 'list', ...envArgs], 10_000),
+          orcaJson<{ projects?: { id: string; displayName?: string; sourceRepoIds?: string[] }[] }>(this.cli, ['project', 'list', ...envArgs], 10_000).catch(() => ({ projects: [] }))
+        ])
+        info.aliases = remoteAliases(repoId, repos.repos ?? [], projects.projects ?? [])
+      } catch (err) {
+        complete = false
+        orca.log(`recording commands: couldn't read the repos on ${envArgs.join(' ')}: ${errorText(err)}`)
+      }
+    }
+    // A failed lookup is tried again at the next refresh.
+    if (complete) this.workspaceInfos.set(ws, info)
+    return info
   }
 
   private onRecordAction(itemId: string, transcript: string, a: RecordAction, shown: string): void {

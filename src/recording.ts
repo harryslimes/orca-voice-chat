@@ -83,16 +83,66 @@ export function parseRecordCommands(setting: string): { commands: RecordCommand[
   return { commands, errors }
 }
 
-// The command for a workspace's project: by id (exact) or by name (ignoring case and spacing). The first line
-// that matches wins. Null when the workspace isn't known or no line names its project.
-export function commandForProject(
-  commands: readonly RecordCommand[],
-  workspace: { project?: string | null; projectId?: string | null } | null | undefined
-): RecordCommand | null {
-  if (!workspace) return null
-  const name = normalisePhrase(workspace.project ?? '')
-  const id = workspace.projectId ?? ''
-  return commands.find((c) => (id && c.project === id) || (name && normalisePhrase(c.project) === name)) ?? null
+// What a workspace is known by, for matching a command's project: its project's name and id (workspace.list), its
+// own id, and, for a workspace on a paired server that workspace.list doesn't hold, what can be read from its id
+// ("<repo id>::<path>") and from that server's repo and project lists.
+export type WorkspaceInfo = {
+  id: string
+  project?: string | null
+  projectId?: string | null
+  path?: string | null
+  // More names and ids for it: the paired server's repo and project, when known.
+  aliases?: (string | null | undefined)[]
+}
+
+// Case ignored, and "-", "_" and spaces count as the same: "Game Music Studio" = "game-music-studio".
+export function matchKey(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[\s_-]+/g, ' ')
+    .trim()
+}
+
+function basename(path: string): string {
+  return path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? ''
+}
+
+// Every key a workspace can be matched by. A paired server's workspace id may carry a "runtime:<server>|" prefix;
+// a worktree's id is "<repo id>::<path>".
+export function workspaceKeys(ws: WorkspaceInfo): string[] {
+  const own = ws.id.replace(/^runtime:[^|]+\|/, '')
+  const sep = own.indexOf('::')
+  const repoId = sep > 0 ? own.slice(0, sep) : ''
+  const path = ws.path || (sep > 0 ? own.slice(sep + 2) : '')
+  const keys = [ws.project, ws.projectId, ws.id, own, repoId, path ? basename(path) : '', ...(ws.aliases ?? [])]
+  return [...new Set(keys.filter((k): k is string => !!k && !!k.trim()).map(matchKey))]
+}
+
+// The command for a workspace: the first line whose project is one of the workspace's keys (workspaceKeys). Null when
+// the workspace isn't known or no line names it.
+export function commandForWorkspace(commands: readonly RecordCommand[], ws: WorkspaceInfo | null | undefined): RecordCommand | null {
+  if (!ws) return null
+  const keys = new Set(workspaceKeys(ws))
+  return commands.find((c) => keys.has(matchKey(c.project))) ?? null
+}
+
+// The repo id in a paired server's worktree id ("<repo id>::<path>"), or null.
+export function repoIdOf(workspaceId: string): string | null {
+  const own = workspaceId.replace(/^runtime:[^|]+\|/, '')
+  const sep = own.indexOf('::')
+  return sep > 0 ? own.slice(0, sep) : null
+}
+
+// What a paired server's `orca repo list` and `orca project list` say about one repo: its name and path, and the
+// project holding it (name and id).
+export function remoteAliases(
+  repoId: string,
+  repos: readonly { id: string; displayName?: string; path?: string }[],
+  projects: readonly { id: string; displayName?: string; sourceRepoIds?: string[] }[]
+): string[] {
+  const repo = repos.find((r) => r.id === repoId)
+  const project = projects.find((p) => p.sourceRepoIds?.includes(repoId))
+  return [repo?.displayName, repo?.path ? basename(repo.path) : '', project?.displayName, project?.id].filter((x): x is string => !!x)
 }
 
 // "hey", "ok" or "okay" before the phrase ("Okay reaper, record").

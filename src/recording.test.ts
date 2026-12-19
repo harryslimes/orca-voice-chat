@@ -3,7 +3,10 @@ import {
   RecordGate,
   Recorder,
   TurnSpans,
-  commandForProject,
+  commandForWorkspace,
+  remoteAliases,
+  repoIdOf,
+  workspaceKeys,
   cueTone,
   mergedStopCut,
   parseRecordCommands,
@@ -71,13 +74,46 @@ test('blank lines and comments are skipped; bad lines are reported and left out'
   assert.deepEqual(parseRecordCommands(''), { commands: [], errors: [] })
 })
 
-test('a project matches by name ignoring case, or by id; the first line wins', () => {
+test('a project matches by name ignoring case and - _ spaces, or by id; the first line wins', () => {
   const { commands } = parseRecordCommands('game music studio = reaper | http://h/a\nproj-123 = ardour | http://h/b\nGame Music Studio = other | http://h/c')
-  assert.equal(commandForProject(commands, { project: 'Game Music  Studio', projectId: 'zzz' })?.wakeWord, 'reaper')
-  assert.equal(commandForProject(commands, { project: 'Something else', projectId: 'proj-123' })?.wakeWord, 'ardour')
-  assert.equal(commandForProject(commands, { project: 'Elsewhere', projectId: 'p-9' }), null)
-  assert.equal(commandForProject(commands, { project: null, projectId: null }), null)
-  assert.equal(commandForProject(commands, null), null)
+  assert.equal(commandForWorkspace(commands, { id: 'w1', project: 'Game_Music-Studio', projectId: 'zzz' })?.wakeWord, 'reaper')
+  assert.equal(commandForWorkspace(commands, { id: 'w2', project: 'Something else', projectId: 'proj-123' })?.wakeWord, 'ardour')
+  assert.equal(commandForWorkspace(commands, { id: 'w3', project: 'Elsewhere', projectId: 'p-9' }), null)
+  assert.equal(commandForWorkspace(commands, { id: 'w4', project: null, projectId: null }), null)
+  assert.equal(commandForWorkspace(commands, null), null)
+})
+
+// A worktree on the paired Windows server: not in the desktop's workspace.list, so no project name or id.
+const REMOTE = '31261098-caff-4498-a6dc-f0e322c9995b::C:/Users/jrlco/Projects/game-music-studio'
+
+test("a paired server's workspace matches by its repo id, its full id or its folder name", () => {
+  const line = (key: string) => parseRecordCommands(`${key} = reaper | http://h/up`).commands
+  for (const key of ['31261098-caff-4498-a6dc-f0e322c9995b', REMOTE, 'game-music-studio', 'Game Music Studio', 'GAME_MUSIC_STUDIO'])
+    assert.equal(commandForWorkspace(line(key), { id: REMOTE })?.wakeWord, 'reaper', key)
+  // With the desktop's "runtime:<server>|" prefix, and a Windows path with backslashes.
+  assert.equal(commandForWorkspace(line('game music studio'), { id: `runtime:env-1|${REMOTE}` })?.wakeWord, 'reaper')
+  assert.equal(commandForWorkspace(line('pygames'), { id: 'beb24efb::C:\\Users\\jrlco\\Projects\\pygames' })?.wakeWord, 'reaper')
+  assert.equal(commandForWorkspace(line('other-studio'), { id: REMOTE }), null)
+})
+
+test("a folder workspace not in workspace.list matches by its own id (a bot's home)", () => {
+  const { commands } = parseRecordCommands('folder:2ea5e2ba-bf89-48f8-80d3-46bd56e23266 = reaper | http://h/up')
+  assert.equal(commandForWorkspace(commands, { id: 'runtime:env-bot|folder:2ea5e2ba-bf89-48f8-80d3-46bd56e23266' })?.wakeWord, 'reaper')
+})
+
+test("the paired server's repo and project lists name the workspace", () => {
+  assert.equal(repoIdOf(REMOTE), '31261098-caff-4498-a6dc-f0e322c9995b')
+  assert.equal(repoIdOf('runtime:x|abc::/p'), 'abc')
+  assert.equal(repoIdOf('folder:2ea5'), null)
+  const aliases = remoteAliases(
+    '31261098-caff-4498-a6dc-f0e322c9995b',
+    [{ id: '31261098-caff-4498-a6dc-f0e322c9995b', displayName: 'game-music-studio', path: 'C:/Users/jrlco/Projects/game-music-studio' }, { id: 'other', displayName: 'pygames' }],
+    [{ id: 'repo:31261098-caff-4498-a6dc-f0e322c9995b', displayName: 'Music Lab', sourceRepoIds: ['31261098-caff-4498-a6dc-f0e322c9995b'] }]
+  )
+  assert.deepEqual(aliases, ['game-music-studio', 'game-music-studio', 'Music Lab', 'repo:31261098-caff-4498-a6dc-f0e322c9995b'])
+  const { commands } = parseRecordCommands('music lab = reaper | http://h/up')
+  assert.equal(commandForWorkspace(commands, { id: REMOTE, aliases })?.wakeWord, 'reaper')
+  assert.deepEqual(workspaceKeys({ id: REMOTE, aliases }), ['31261098 caff 4498 a6dc f0e322c9995b::c:/users/jrlco/projects/game music studio', '31261098 caff 4498 a6dc f0e322c9995b', 'game music studio', 'music lab', 'repo:31261098 caff 4498 a6dc f0e322c9995b'])
 })
 
 // ---------------------------------------------------------------- phrases
