@@ -160,6 +160,7 @@ once.
 | Navigation: API key variable, API key file | For a server that needs a key (the plugin secret `apiKey` wins). |
 | Navigation: options per step, shortcut slots, unsure threshold, confirm below | How the map is cut into questions and when to ask first. |
 | Navigation: say where I landed, opening a workspace with no chat | What a move says and does. |
+| Experimental: custom recording commands, recording commands, maximum recording length | Off by default. Record the mic by voice and send it to a URL (see below). |
 
 ## Only respond to my voice
 
@@ -178,6 +179,43 @@ The recording is taken from the mic while voice is on, or from a mic opened just
 Profiles are stored on the voice server. If the server doesn't offer the feature, the switch is greyed out with a
 line saying so, and **Check again** asks the server afresh (it is also asked each time the panel opens and each
 time voice connects).
+
+## Recording commands (experimental)
+
+Off by default. In a project you name, say **"<wake word> record"** and voice mode records the microphone until
+you say **"<wake word> stop"**; the audio between the two phrases goes to a URL as a WAV. Made for humming or
+whistling an idea into a DAW (a small HTTP listener that drops the file into Reaper, say) without leaving voice
+mode.
+
+Turn on **Experimental: custom recording commands** and add one line per project to **Experimental: recording
+commands**:
+
+```
+Game Music Studio = reaper | http://127.0.0.1:8765/upload
+Podcast = studio | https://rec.example/in | stop=studio that's a take
+```
+
+- **Project**: the Orca project's name (case ignored) or its id. Only the project of the workspace voice is
+  aimed at counts (the followed or pinned chat's workspace); elsewhere the same words are ordinary speech.
+- **Wake word**: the start phrase is `<wake word> record`. The stop phrase is `<wake word> stop` unless `stop=`
+  names another.
+- **URL**: gets a `multipart/form-data` POST with `file` (`<wake word>-<UTC time>.wav`, 24 kHz mono 16-bit),
+  `project`, `wake_word` and `duration_seconds`. Any 2xx is success.
+- **Maximum recording length** (default 120 s): the recording then stops by itself and is sent.
+
+While recording, a short rising cue plays, the status bar shows **Recording…** and the Voice panel says what to
+say to stop. Every turn heard meanwhile is dropped: nothing goes to the chat or to navigation, nothing is
+acknowledged, a reply being read stops (the chat keeps it), and nothing is spoken. The mic keeps streaming to the
+voice server so it can hear the stop phrase, push to talk included (to stop in push to talk, press the key, say
+the stop phrase, press again). Afterwards a falling cue plays and the result is shown and said: "Sent 42 seconds
+to Reaper", or why it failed. Turning voice off mid-recording sends what was recorded.
+
+**How it's cut.** The plugin keeps its own copy of the mic, counted against the server's audio clock. The
+recording starts where the server says the start phrase's turn ended (`audio_end_ms`) and ends where the stop
+phrase's turn began (`audio_start_ms`). If the stop phrase came straight after humming with no pause, the server
+hears one turn ending in it: then the cut is the last short pause in the second or so before the end, or about
+0.45 s per word of the phrase before the end when there is none. Phrases are matched on the final transcript
+only, the stop phrase as the end of a turn.
 
 ## Voice server protocol
 

@@ -447,6 +447,30 @@
         "description": "A pick the decision model is less sure of than this asks first. Legacy: moved into Decision servers on first run; kept only so that run can read it.",
         "type": "number",
         "default": 0.6
+      },
+      {
+        "key": "recordEnabled",
+        "title": "Experimental: custom recording commands",
+        "description": "Off by default. On: in a project listed under Experimental: recording commands, saying \"<wake word> record\" while voice mode is on records the microphone until \"<wake word> stop\" (or the maximum length), then sends the audio as a WAV to that line's URL. Every turn heard while recording is dropped, never sent to the chat. Elsewhere the same words are ordinary speech.",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "recordCommands",
+        "title": "Experimental: recording commands",
+        "description": "One per line: project = wake word | URL | stop=phrase. Project is the project's name (case ignored) or id; the start phrase is \"<wake word> record\"; stop= is optional (default \"<wake word> stop\"). The URL gets a multipart POST: file (24 kHz mono 16-bit WAV), project, wake_word, duration_seconds. Example: Game Music Studio = reaper | http://127.0.0.1:8765/upload",
+        "type": "string",
+        "multiline": true,
+        "default": ""
+      },
+      {
+        "key": "recordMaxSeconds",
+        "title": "Experimental: maximum recording length (seconds)",
+        "description": "A recording stops by itself and is sent after this long.",
+        "type": "number",
+        "minimum": 5,
+        "maximum": 3600,
+        "default": 120
       }
     ],
     "panels": [
